@@ -1,7 +1,7 @@
 // Redesign check: demo data (throwaway browser only) imported through the real Backup → Merge flow, then every main screen + a live workout.
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'fs'
-const URL = 'http://localhost:4173/', out = '/tmp/show2'
+const URL = process.env.URL || 'http://localhost:4173/', out = '/tmp/show2'
 const tz = (d = 0) => { const x = new Date(Date.now() + d * 864e5); return x.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) }
 const today = tz(), wd = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })).getDay()
 const S = (reps, w, extra = {}) => ({ id: Math.random().toString(36).slice(2), type: 'working', reps, weight: w, ...extra })
