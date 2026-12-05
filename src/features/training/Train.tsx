@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
-import { newProgram, saveProgram, cloneProgram, startWorkout, activeProgram, dayFor } from '../../db/training'
+import { newProgram, newDay, saveProgram, cloneProgram, startWorkout, activeProgram, dayFor } from '../../db/training'
 import { todayKey, fmtDuration, shortDate } from '../../lib/dates'
 import { useT, WEEKDAYS_HE, WEEKDAYS_EN } from '../../lib/i18n'
-import { PageHeader, Card, Button, Sheet, TextInput, Empty, confirmAsk, toast, Chip, cx } from '../../components/ui'
+import { PageHeader, Card, Button, Sheet, TextInput, Field, Empty, confirmAsk, toast, Chip, cx } from '../../components/ui'
 import { Icon } from '../../components/Icons'
 import { LibraryTab } from './ExerciseLibrary'
 import type { PlanExercise } from '../../db/types'
@@ -18,6 +18,8 @@ export default function Train() {
   const [openDay, setOpenDay] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
   const [name, setName] = useState('')
+  const [trainN, setTrainN] = useState(5)
+  const [restN, setRestN] = useState(2)
   const programs = useLiveQuery(() => db.programs.orderBy('name').toArray(), []) ?? []
   const current = useLiveQuery(() => activeProgram(todayKey()), [programs.length])
   const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').reverse().limit(60).toArray(), []) ?? []
@@ -36,7 +38,7 @@ export default function Train() {
         action={current ? <Button size="sm" variant="soft" onClick={() => nav(`/train/program/${current.id}`)}><Icon name="edit" className="size-4 inline" /> {t('עריכה', 'Edit')}</Button> : undefined} />
       <div className="px-4 space-y-3">
         {tab === 'days' && (<>
-          {!current && <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('צור תוכנית', 'Create plan')}</Button>}>{t('אין תוכנית פעילה. צור תוכנית חדשה או ייבא מהפרופיל ← ייבוא.', 'No active plan. Create one or import from Profile → Import.')}</Empty>}
+          {!current && <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין תוכנית פעילה. צור תוכנית חדשה או ייבא מהפרופיל ← ייבוא.', 'No active plan. Create one or import from Profile → Import.')}</Empty>}
           {current?.days.filter((d) => !d.isRest).map((d) => {
             const open = openDay === d.id
             const isToday = todayDay?.id === d.id
@@ -73,6 +75,7 @@ export default function Train() {
             <Button variant="soft" onClick={async () => { await startWorkout({ name: t('אימון חופשי', 'Free workout') }); nav('/train/live') }}>{t('אימון חופשי', 'Free workout')}</Button>
             <Button variant="soft" onClick={() => setTab('programs')}>{t('כל התוכניות', 'All plans')}</Button>
           </div>
+          <Button variant="outline" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית חדשה', 'Build a new plan')}</Button>
         </>)}
         <div className="flex gap-2 overflow-x-auto pt-1">
           <Chip active={tab === 'days'} onClick={() => setTab('days')}>{t('ימי אימון', 'Days')}</Chip>
@@ -83,8 +86,8 @@ export default function Train() {
         </div>
 
         {tab === 'programs' && (<>
-          <Button className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('תוכנית חדשה', 'New plan')}</Button>
-          {!active.length && <Empty action={<Button onClick={() => setNewOpen(true)}>{t('צור תוכנית ראשונה', 'Create first program')}</Button>}>{t('אין עדיין תוכניות. אפשר ליצור ידנית או לייבא מ-MORE ← ייבוא.', 'No programs yet. Create one or import from MORE → Import.')}</Empty>}
+          <Button size="lg" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>
+          {!active.length && <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין עדיין תוכניות. אפשר ליצור ידנית או לייבא מ-MORE ← ייבוא.', 'No programs yet. Create one or import from MORE → Import.')}</Empty>}
           {active.map((p) => (
             <Card key={p.id} onClick={() => nav(`/train/program/${p.id}`)}>
               <div className="flex justify-between items-start gap-2">
@@ -141,9 +144,31 @@ export default function Train() {
         )}
       </div>
 
-      <Sheet open={newOpen} onClose={() => setNewOpen(false)} title={t('תוכנית חדשה', 'New program')}>
-        <TextInput value={name} onChange={setName} placeholder={t('שם התוכנית', 'Program name')} autoFocus />
-        <Button className="w-full mt-3" disabled={!name.trim()} onClick={async () => { const p = newProgram(name.trim()); await saveProgram(p); setNewOpen(false); nav(`/train/program/${p.id}`) }}>{t('צור', 'Create')}</Button>
+      <Sheet open={newOpen} onClose={() => setNewOpen(false)} title={t('בניית תוכנית', 'Build a plan')}>
+        <div className="space-y-4">
+          <Field label={t('שם התוכנית', 'Plan name')}><TextInput value={name} onChange={setName} placeholder={t('למשל: מסה — שלב 1', 'e.g. Mass — phase 1')} autoFocus /></Field>
+          {([[t('ימי אימון', 'Training days'), trainN, setTrainN, 1, 7], [t('ימי מנוחה', 'Rest days'), restN, setRestN, 0, 6]] as const).map(([label, v, setV, min, max]) => (
+            <div key={label} className="flex items-center justify-between">
+              <span className="font-semibold">{label}</span>
+              <div className="flex items-center gap-3">
+                <button className="size-11 rounded-xl bg-surface-2 text-xl" onClick={() => setV(Math.max(min, v - 1))} aria-label="-">−</button>
+                <span className="w-8 text-center text-2xl font-black num">{v}</span>
+                <button className="size-11 rounded-xl bg-surface-2 text-xl" onClick={() => setV(Math.min(max, v + 1))} aria-label="+">+</button>
+              </div>
+            </div>
+          ))}
+          <div className="flex gap-1 ltr">{planLayout(trainN, restN).map((r, i) => <span key={i} className={cx('flex-1 h-8 rounded-lg grid place-items-center text-[10px] font-bold', r ? 'bg-surface-2 text-mute' : 'bg-venom/30 text-neon')}>{r ? 'R' : 'T'}</span>)}</div>
+          <p className="text-xs text-mute">{trainN + restN === 7 ? t('7 ימים: הימים ישובצו אוטומטית מראשון עד שבת, ושבת תהיה יום מנוחה. אפשר לשנות אחר כך.', '7 days: auto-assigned Sunday→Saturday with Saturday as rest. You can change it later.') : t('אחרי האישור תוכל לשבץ את הימים לימי השבוע בעריכת התוכנית.', 'You can assign days to weekdays in the plan editor.')}</p>
+          <Button size="lg" className="w-full" disabled={!name.trim()} onClick={async () => {
+            const layout = planLayout(trainN, restN)
+            let n = 0
+            const days = layout.map((rest) => (rest ? newDay(t('מנוחה', 'Rest'), true) : newDay(`${t('יום', 'Day')} ${++n}`)))
+            const p = newProgram(name.trim())
+            p.days = days
+            if (days.length === 7) p.weekMap = Object.fromEntries(days.map((d, i) => [i, d.id]))
+            await saveProgram(p); setNewOpen(false); nav(`/train/program/${p.id}?open=${days.find((d) => !d.isRest)?.id ?? ''}`)
+          }}>{t('אישור — בנה את התוכנית', 'Confirm — build plan')}</Button>
+        </div>
       </Sheet>
     </div>
   )
@@ -157,4 +182,12 @@ const isImg = (u?: string) => !!u && /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(u
 function ExThumb({ url, n }: { url?: string; n: number }) {
   if (isImg(url)) return <img src={url} alt="" loading="lazy" className="size-12 rounded-lg object-cover shrink-0 bg-surface" />
   return <span className="size-12 rounded-lg shrink-0 grid place-items-center bg-venom/15 text-neon font-black num">{n}</span>
+}
+
+/** Spread rest days evenly through the week; when there is a rest day, the last slot (Saturday) is rest. true = rest. */
+export function planLayout(train: number, rest: number): boolean[] {
+  const total = train + rest
+  const out = Array<boolean>(total).fill(false)
+  for (let k = 0; k < rest; k++) out[Math.round(total - 1 - (k * total) / rest)] = true
+  return out
 }

@@ -4,10 +4,11 @@ import type { Food, LibraryExercise, KosherType, CookState } from '../db/types'
 import foodsSeed from '../data/foods.seed.json'
 import exSeed from '../data/exercises.seed.json'
 import tzSeed from '../data/foods.tzameret.json'
+import exExtra from '../data/exercises.extra.json'
 
 /** Bump when a seed file changes: only items whose seedId is missing get added, so user edits/deletions are never overwritten. */
 export const FOOD_SEED_VERSION = 2
-export const EXERCISE_SEED_VERSION = 1
+export const EXERCISE_SEED_VERSION = 2
 
 type SeedFood = { id: string; name_he: string; name_en: string; category: string; state: string; basis_g: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number; kosher_type: string; verification_status?: string }
 type SeedEx = {
@@ -67,7 +68,8 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
   if ((seeds.exercises ?? 0) < EXERCISE_SEED_VERSION) {
     const existing = await db.exercises.toArray()
     const ids = new Set(existing.map((e) => e.seedId).filter(Boolean)), names = new Set(existing.map((e) => e.name.toLowerCase()))
-    const add = (exSeed.items as SeedEx[]).filter((x) => !ids.has(x.id) && !names.has(x.name_en.toLowerCase())).map((x) => seedExToLibrary(x))
+    const src: SeedEx[] = [...((seeds.exercises ?? 0) < 1 ? (exSeed.items as SeedEx[]) : []), ...(exExtra.items as SeedEx[])]
+    const add = src.filter((x) => !ids.has(x.id) && !names.has(x.name_en.toLowerCase())).map((x) => seedExToLibrary(x))
     await db.exercises.bulkAdd(add); exercises = add.length
     seeds.exercises = EXERCISE_SEED_VERSION
   }

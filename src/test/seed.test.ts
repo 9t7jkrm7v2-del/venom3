@@ -7,7 +7,7 @@ describe('built-in libraries', () => {
   beforeEach(async () => { await db.delete(); await db.open() })
   it('seeds 100 foods and 175 exercises once, without overwriting deletions', async () => {
     const first = await seedLibraries()
-    expect(first.exercises).toBe(175)
+    expect(first.exercises).toBe(279)
     expect(first.foods).toBeGreaterThanOrEqual(500)
     const tz = await db.foods.where('seedId').startsWith('tz-').toArray()
     expect(tz.length).toBeGreaterThanOrEqual(400)
@@ -19,6 +19,7 @@ describe('built-in libraries', () => {
     expect((await db.foods.get('seed-food_099'))?.kosher).toBe('verify')
     await db.foods.delete('seed-food_001')
     expect(await seedLibraries()).toEqual({ foods: 0, exercises: 0 })
+    expect((await db.exercises.toArray()).find((x) => x.name === 'JM Press')?.nameHe).toBe('לחיצת JM')
     expect(await db.foods.get('seed-food_001')).toBeUndefined()
   })
   it('library exercise becomes an independent plan copy with defaults', async () => {
@@ -33,7 +34,7 @@ describe('built-in libraries', () => {
     expect((await db.exercises.get('seed-ex_001'))!.repsMax).toBe(12)
     const plank = (await db.exercises.toArray()).find((x) => x.name === 'Plank')!
     expect(libToPlan(plank).sets[0].reps).toBe('20-60s')
-    expect((await db.exercises.toArray()).filter((x) => x.muscle === 'quads').length).toBe(19)
+    expect((await db.exercises.toArray()).filter((x) => x.muscle === 'quads').length).toBe(31)
   })
 })
 
