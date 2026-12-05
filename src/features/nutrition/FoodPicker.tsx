@@ -35,6 +35,7 @@ export function FoodPicker({ onPick, warnDairy }: { onPick: (items: FoodItem[]) 
       <div className="space-y-3">
         <div className="font-bold text-lg" dir="auto">{sel.name} <span className="text-xs">{KOSHER_LABEL[sel.kosher].icon}</span></div>
         <div className="text-xs text-mute">{sel.basis === 'per100' ? t('ערכים ל-100 ג׳', 'per 100 g') : `${t('ערכים למנה', 'per serving')}${sel.servingG ? ` (${sel.servingG}g)` : ''}`} · {sel.cookState === 'raw' ? t('משקל לפני בישול', 'raw weight') : sel.cookState === 'cooked' ? t('משקל אחרי בישול', 'cooked weight') : ''}</div>
+        {sel.source && !sel.unverified && sel.source !== 'manual' && <div className="text-[11px] text-mute">ⓘ {t('מקור', 'Source')}: {sel.source}{sel.servingName && sel.servingG ? ` · ${sel.servingName} = ${sel.servingG}g` : ''}</div>}
         {sel.unverified && <div className="text-[11px] text-mute">ⓘ {t('ערך משוער מהמאגר הכללי. למוצר ספציפי עדיף לפי התווית.', 'Generic estimate. Use the label for a specific product.')}</div>}
         {sel.kosher === 'verify' && <div className="text-[11px] text-warn">❔ {t('כשרות לא ידועה — לבדוק את המוצר.', 'Kosher status unknown — check the product.')}</div>}
         {sel.kosher === 'dairy' && warnDairy && <div className="text-xs text-warn">⚠ {warnDairy}</div>}

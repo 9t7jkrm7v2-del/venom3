@@ -3,9 +3,10 @@ import { getSettings, saveSettings } from '../db/settings'
 import type { Food, LibraryExercise, KosherType, CookState } from '../db/types'
 import foodsSeed from '../data/foods.seed.json'
 import exSeed from '../data/exercises.seed.json'
+import tzSeed from '../data/foods.tzameret.json'
 
 /** Bump when a seed file changes: only items whose seedId is missing get added, so user edits/deletions are never overwritten. */
-export const FOOD_SEED_VERSION = 1
+export const FOOD_SEED_VERSION = 2
 export const EXERCISE_SEED_VERSION = 1
 
 type SeedFood = { id: string; name_he: string; name_en: string; category: string; state: string; basis_g: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number; kosher_type: string; verification_status?: string }
@@ -38,6 +39,18 @@ export function seedExToLibrary(x: SeedEx, now = Date.now()): LibraryExercise {
   }
 }
 
+/** [code, name, kcal, protein, carbs, fat, fiber, sodium, kosher, cookState, category, servingName, servingG] per 100 g */
+type TzRow = [string, string, number, number, number, number, number | null, number | null, KosherType, CookState, string, string | null, number | null]
+export const TZ_SOURCE = 'משרד הבריאות — מאגר צמרת'
+export function tzToFood(r: TzRow, now = Date.now()): Food {
+  const [code, name, kcal, protein, carbs, fat, fiber, sodium, kosher, cookState, category, servingName, servingG] = r
+  return {
+    id: `tz-${code}`, seedId: `tz-${code}`, name, category, basis: 'per100', kcal, protein, carbs, fat,
+    fiber: fiber ?? undefined, sodium: sodium ?? undefined, kosher, cookState,
+    servingName: servingName ?? undefined, servingG: servingG ?? undefined, source: TZ_SOURCE, createdAt: now,
+  }
+}
+
 export async function seedLibraries(): Promise<{ foods: number; exercises: number }> {
   const s = await getSettings()
   const seeds = { ...s.seeds }
@@ -45,7 +58,9 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
   if ((seeds.foods ?? 0) < FOOD_SEED_VERSION) {
     const existing = await db.foods.toArray()
     const ids = new Set(existing.map((f) => f.seedId).filter(Boolean)), names = new Set(existing.map((f) => f.name.trim()))
-    const add = (foodsSeed.items as SeedFood[]).filter((x) => !ids.has(x.id) && !names.has(x.name_he.trim())).map((x) => seedFoodToFood(x))
+    const add: Food[] = []
+    if ((seeds.foods ?? 0) < 1) add.push(...(foodsSeed.items as SeedFood[]).filter((x) => !ids.has(x.id) && !names.has(x.name_he.trim())).map((x) => seedFoodToFood(x)))
+    if ((seeds.foods ?? 0) < 2) add.push(...(tzSeed.items as unknown as TzRow[]).filter((r) => !ids.has(`tz-${r[0]}`) && !names.has(r[1].trim())).map((r) => tzToFood(r)))
     await db.foods.bulkAdd(add); foods = add.length
     seeds.foods = FOOD_SEED_VERSION
   }

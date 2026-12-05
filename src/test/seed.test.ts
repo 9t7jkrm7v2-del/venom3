@@ -6,7 +6,14 @@ import { libToPlan } from '../features/training/ExerciseLibrary'
 describe('built-in libraries', () => {
   beforeEach(async () => { await db.delete(); await db.open() })
   it('seeds 100 foods and 175 exercises once, without overwriting deletions', async () => {
-    expect(await seedLibraries()).toEqual({ foods: 100, exercises: 175 })
+    const first = await seedLibraries()
+    expect(first.exercises).toBe(175)
+    expect(first.foods).toBeGreaterThanOrEqual(500)
+    const tz = await db.foods.where('seedId').startsWith('tz-').toArray()
+    expect(tz.length).toBeGreaterThanOrEqual(400)
+    expect(tz.every((f) => f.kcal !== undefined && f.protein !== undefined && f.source?.includes('צמרת'))).toBe(true)
+    const cottage = tz.find((f) => f.name.startsWith("גבינת קוטג' 5% שומן, תנובה"))
+    expect(cottage?.kosher).toBe('dairy')
     const chicken = await db.foods.get('seed-food_001')
     expect(chicken).toMatchObject({ name: 'חזה עוף', nameEn: 'Chicken breast', basis: 'per100', kcal: 120, protein: 22.5, kosher: 'meat', cookState: 'raw' })
     expect((await db.foods.get('seed-food_099'))?.kosher).toBe('verify')
