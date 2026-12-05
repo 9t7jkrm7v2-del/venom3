@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0" stop-color="#2a1550"/>
+      <stop offset="0.55" stop-color="#12091f"/>
+      <stop offset="1" stop-color="#08080C"/>
+    </radialGradient>
+    <linearGradient id="v" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D8B4FE"/>
+      <stop offset="0.35" stop-color="#A855F7"/>
+      <stop offset="1" stop-color="#5B21B6"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g filter="url(#glow)">
+    <!-- symbiote V: two muscular claws converging into one point -->
+    <path fill="url(#v)" d="M70 92 C128 96 168 120 196 170 L256 318 L316 170 C344 120 384 96 442 92 C404 124 376 166 356 214 L278 414 C270 434 242 434 234 414 L156 214 C136 166 108 124 70 92 Z"/>
+    <!-- tendrils -->
+    <path fill="#A855F7" d="M196 170 C176 150 150 146 122 152 C150 138 180 140 204 156 Z"/>
+    <path fill="#A855F7" d="M316 170 C336 150 362 146 390 152 C362 138 332 140 308 156 Z"/>
+    <path fill="#C084FC" d="M156 214 C130 214 112 232 104 258 C102 226 124 202 150 198 Z"/>
+    <path fill="#C084FC" d="M356 214 C382 214 400 232 408 258 C410 226 388 202 362 198 Z"/>
+    <!-- inner eye-like cut -->
+    <path fill="#08080C" d="M214 196 C232 214 244 244 256 284 C268 244 280 214 298 196 C278 206 266 222 256 246 C246 222 234 206 214 196 Z"/>
+  </g>
+</svg>
