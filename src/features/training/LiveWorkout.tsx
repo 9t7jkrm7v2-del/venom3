@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
@@ -46,6 +46,12 @@ export default function LiveWorkout() {
   useEffect(() => { if (ex && session) previousSets(ex.name, session.id).then(setPrev) }, [ex?.name, session?.id])
   const suggestion = useMemo(() => (ex ? suggestProgression(prev, ex.sets.find((x) => x.type !== 'warmup')?.reps) : { kind: 'none' as const }), [prev, ex])
 
+  // Auto rest: once weight + reps are typed for an open set, log it and start the rest timer
+  // 1.5s after typing stops (or immediately when the reps field loses focus).
+  const busy = useRef(new Set<string>())
+  const autoRef = useRef<() => void>(() => {})
+  useEffect(() => { const tm = setTimeout(() => autoRef.current(), 1500); return () => clearTimeout(tm) }, [drafts, logs.length, ex?.id])
+
   if (session === undefined) return <div className="p-10" />
   if (!session) return (
     <div className="p-6 pt-safe"><Empty action={<Button onClick={() => nav('/train')}>{t('לאימונים', 'Go to Train')}</Button>}>{t('אין אימון פעיל.', 'No active workout.')}</Empty></div>
@@ -56,9 +62,23 @@ export default function LiveWorkout() {
   const logFor = (exId: string, i: number) => logs.find((l) => l.sessionExerciseId === exId && l.setIndex === i)
   const totalDone = logs.filter((l) => l.completed).length
 
+  // Auto rest (see hooks above the early returns).
+  const readyIdx = (): number => {
+    if (!ex) return -1
+    return ex.sets.findIndex((_, i) => { const d = drafts[`${ex.id}:${i}`]; return !!d && isNum(d.weight) && isNum(d.reps) && !logFor(ex.id, i) })
+  }
+  autoRef.current = () => { const i = readyIdx(); if (i >= 0) void complete(i) }
+  const autoNow = (i: number) => { if (!ex) return; const d = drafts[`${ex.id}:${i}`]; if (d && isNum(d.weight) && isNum(d.reps) && !logFor(ex.id, i)) void complete(i) }
+
   async function complete(i: number) {
     if (!ex || !session) return
     const k = `${ex.id}:${i}`
+    if (busy.current.has(k)) return
+    busy.current.add(k)
+    try { await doComplete(i, k) } finally { setTimeout(() => busy.current.delete(k), 800) }
+  }
+  async function doComplete(i: number, k: string) {
+    if (!ex || !session) return
     const existing = logFor(ex.id, i)
     const d = { ...drafts[k] }
     const plan = ex.sets[i]
@@ -154,7 +174,7 @@ export default function LiveWorkout() {
                     </button>
                     <NumInput aria-label="weight" className="!py-2.5 !px-1 text-center text-lg font-bold" value={d.weight !== undefined ? unit.show(d.weight, 2) : unit.show(log?.weight, 2)} placeholder={ps.weight !== undefined ? String(unit.show(ps.weight)) : '—'}
                       onChange={(v) => saveDraft(k, { weight: unit.toKg(v) })} />
-                    <NumInput aria-label="reps" decimals={false} className="!py-2.5 !px-1 text-center text-lg font-bold" value={d.reps ?? log?.reps} placeholder={ps.reps || '—'} onChange={(v) => saveDraft(k, { reps: v })} />
+                    <NumInput aria-label="reps" decimals={false} className="!py-2.5 !px-1 text-center text-lg font-bold" value={d.reps ?? log?.reps} placeholder={ps.reps || '—'} onChange={(v) => saveDraft(k, { reps: v })} onBlur={() => autoNow(i)} />
                     {showRir && <NumInput aria-label="RIR" className="!py-2.5 !px-1 text-center" value={d.rir ?? log?.rir} placeholder={ps.rir !== undefined ? String(ps.rir) : ex.rir || '—'} onChange={(v) => saveDraft(k, { rir: v })} />}
                     <button onClick={() => complete(i)} aria-label="complete set"
                       className={cx('h-11 rounded-xl text-xl font-black transition active:scale-90', done ? 'bg-venom text-white glow' : 'bg-surface-2 text-mute border border-line')}>✓</button>
@@ -177,7 +197,7 @@ export default function LiveWorkout() {
                 </div>
               )
             })}
-            <div className="text-[11px] text-mute text-center">{t('לחיצה על מספר הסט: RPE, הערה, דילוג. לחיצה על Previous מעתיקה.', 'Tap set # for RPE/notes/skip. Tap Previous to copy.')}</div>
+            <div className="text-[11px] text-mute text-center">{t('הזנת משקל וחזרות שומרת את הסט ומפעילה את טיימר המנוחה לבד. לחיצה על מספר הסט: RPE, הערה, דילוג. לחיצה על Previous מעתיקה.', 'Weight + reps saves the set and starts rest automatically. Tap set # for RPE/notes/skip. Tap Previous to copy.')}</div>
           </div>
 
           <div className="pt-1">
