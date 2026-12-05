@@ -36,3 +36,25 @@ describe('built-in libraries', () => {
     expect((await db.exercises.toArray()).filter((x) => x.muscle === 'quads').length).toBe(19)
   })
 })
+
+import { swapAmount, swapItem, dominantMacro, rescaleItem } from '../lib/swap'
+import type { Food, FoodItem } from '../db/types'
+describe('swaps', () => {
+  const rice: FoodItem = { id: 'a', foodId: 'rice', name: 'אורז', grams: 200, kcal: 260, protein: 5.4, carbs: 56.4, fat: 0.6 }
+  const potato: Food = { id: 'pot', name: 'תפוח אדמה', basis: 'per100', kcal: 87, protein: 1.9, carbs: 20.1, fat: 0.1, cookState: 'cooked', kosher: 'parve', createdAt: 0 }
+  it('matches the main macro by default and keeps the original as a substitute', () => {
+    expect(dominantMacro(rice)).toBe('carbs')
+    expect(swapAmount(rice, potato, 'carbs')).toBe(280) // 56.4 / 0.201 = 280.6 → nearest 5
+    const n = swapItem(rice, potato, 'carbs', 'x')!
+    expect(n.grams).toBe(280)
+    expect(n.carbs).toBeCloseTo(56.3, 0)
+    expect(n.alternatives).toEqual(['rice'])
+  })
+  it('never invents a value it cannot match', () => {
+    expect(swapAmount({ ...rice, fat: undefined }, potato, 'fat')).toBeUndefined()
+  })
+  it('rescales an item proportionally', () => {
+    const r = rescaleItem(rice, { grams: 100 })
+    expect(r.kcal).toBe(130); expect(r.carbs).toBe(28.2)
+  })
+})

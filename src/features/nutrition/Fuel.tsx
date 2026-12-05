@@ -4,15 +4,16 @@ import { useNavigate } from 'react-router-dom'
 import { db } from '../../db/db'
 import type { FoodItem, FoodLog, PlanMeal } from '../../db/types'
 import { useSettings } from '../../db/settings'
-import { addLog, completeMeal, uncompleteMeal, copyDay, patchDay, newMealPlan, planTotals } from '../../db/nutrition'
+import { addLog, completeMeal, uncompleteMeal, copyDay, patchDay, newMealPlan, newMeal, planTotals } from '../../db/nutrition'
 import { todayKey, addDays, formatKey, timeHM, rangeKeys, weekdayOfKey } from '../../lib/dates'
 import { totals, mean, isNum, dairyAllowedAt, round, type Macros } from '../../lib/calc'
 import { useT } from '../../lib/i18n'
 import { uid } from '../../lib/id'
 import { compressImage } from '../../lib/image'
-import { PageHeader, Card, Button, Sheet, Chip, NumInput, TextInput, Bar, Ring, Empty, confirmAsk, toast, fmt, cx } from '../../components/ui'
+import { PageHeader, Card, Button, Sheet, Chip, NumInput, TextInput, Field, Bar, Ring, Empty, confirmAsk, toast, fmt, cx } from '../../components/ui'
 import { Icon } from '../../components/Icons'
 import { FoodPicker } from './FoodPicker'
+import { SwapPanel } from './SwapPanel'
 import { FoodsTab } from './FoodsTab'
 import { SwapTab } from './SwapTab'
 import { RecipesTab } from './RecipesTab'
@@ -254,7 +255,9 @@ function EditLogItem({ log, onDone }: { log: FoodLog; onDone: () => void }) {
   const { t } = useT()
   const [g, setG] = useState<number | undefined>(log.item.grams)
   const [time, setTime] = useState(log.time ?? '')
+  const [swapOpen, setSwapOpen] = useState(false)
   const base = log.item
+  if (swapOpen) return <SwapPanel item={log.item} onReplace={async (n) => { await db.foodLogs.update(log.id, { item: n }); toast(`⇄ ${n.name}`); onDone() }} />
   const factor = isNum(base.grams) && base.grams > 0 && isNum(g) ? g / base.grams : 1
   const sc = (v?: number) => (isNum(v) ? round(v * factor, 1) : undefined)
   return (
@@ -265,6 +268,7 @@ function EditLogItem({ log, onDone }: { log: FoodLog; onDone: () => void }) {
       </div>
       <div className="text-sm num ltr text-center bg-surface-2 rounded-xl p-2">{fmt(sc(base.kcal))} kcal · P {fmt(sc(base.protein), 1)} · C {fmt(sc(base.carbs), 1)} · F {fmt(sc(base.fat), 1)}</div>
       <Button className="w-full" onClick={async () => { await db.foodLogs.update(log.id, { time: time || undefined, item: { ...base, grams: g, kcal: sc(base.kcal), protein: sc(base.protein), carbs: sc(base.carbs), fat: sc(base.fat), fiber: sc(base.fiber), sodium: sc(base.sodium) } }); onDone() }}>{t('עדכן', 'Update')}</Button>
+      <Button variant="soft" className="w-full" onClick={() => setSwapOpen(true)}>⇄ {t('תחלופות — אכלתי משהו אחר', 'Swaps — ate something else')}</Button>
       <Button variant="danger" className="w-full" onClick={async () => { await db.foodLogs.delete(log.id); onDone() }}>{t('הסר מהיומן', 'Remove')}</Button>
     </div>
   )
@@ -274,13 +278,30 @@ function MenusTab() {
   const { t } = useT()
   const nav = useNavigate()
   const plans = useLiveQuery(() => db.mealPlans.toArray(), []) ?? []
+  const [wiz, setWiz] = useState<{ name: string; meals: number; type: keyof typeof TYPES } | null>(null)
   const TYPES = { training: t('יום אימון', 'Training day'), rest: t('יום מנוחה', 'Rest day'), legs: t('יום רגליים', 'Leg day'), highcarb: t('פחמימות גבוה', 'High carb'), lowcarb: t('פחמימות נמוך', 'Low carb'), custom: t('מותאם אישית', 'Custom'), shabbat: t('שבת', 'Shabbat') }
   return (<>
-    <div className="flex flex-wrap gap-2">
-      {(Object.keys(TYPES) as (keyof typeof TYPES)[]).map((k) => (
-        <Button key={k} size="sm" variant="soft" onClick={async () => { const p = newMealPlan(TYPES[k], k); await db.mealPlans.add(p); nav(`/fuel/menu/${p.id}`) }}>+ {TYPES[k]}</Button>
-      ))}
-    </div>
+    <Button size="xl" className="w-full" onClick={() => setWiz({ name: '', meals: 5, type: 'custom' })}>+ {t('יצירת תפריט', 'Create menu')}</Button>
+    <Sheet open={!!wiz} onClose={() => setWiz(null)} title={t('יצירת תפריט', 'Create menu')}>
+      {wiz && <div className="space-y-4">
+        <Field label={t('שם התפריט', 'Menu name')}><TextInput value={wiz.name} onChange={(v) => setWiz({ ...wiz, name: v })} placeholder={t('למשל: יום אימון', 'e.g. Training day')} /></Field>
+        <div>
+          <div className="text-xs text-mute mb-2">{t('כמה ארוחות?', 'How many meals?')}</div>
+          <div className="grid grid-cols-4 gap-2">{[2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+            <button key={n} onClick={() => setWiz({ ...wiz, meals: n })} className={cx('h-14 rounded-2xl text-xl font-black num transition', wiz.meals === n ? 'bg-venom text-white glow' : 'bg-surface-2 text-silver')}>{n}</button>))}</div>
+        </div>
+        <Field label={t('סוג יום (לא חובה)', 'Day type (optional)')}>
+          <select className="field" value={wiz.type} onChange={(e) => setWiz({ ...wiz, type: e.target.value as keyof typeof TYPES })}>
+            {(Object.keys(TYPES) as (keyof typeof TYPES)[]).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}
+          </select>
+        </Field>
+        <Button size="lg" className="w-full" onClick={async () => {
+          const p = newMealPlan(wiz.name.trim() || TYPES[wiz.type], wiz.type)
+          p.meals = Array.from({ length: wiz.meals }, (_, i) => newMeal(`${t('ארוחה', 'Meal')} ${i + 1}`))
+          await db.mealPlans.add(p); setWiz(null); nav(`/fuel/menu/${p.id}`)
+        }}>{t('אישור — בנה', 'Confirm — build')} {wiz.meals} {t('ארוחות', 'meals')}</Button>
+      </div>}
+    </Sheet>
     {!plans.length && <Empty>{t('אין תפריטים. צור תפריט לפי סוג יום, או ייבא תפריט מהמאמן (MORE ← ייבוא).', 'No menus yet. Create one or import.')}</Empty>}
     {plans.map((p) => { const tot = planTotals(p); return (
       <Card key={p.id} onClick={() => nav(`/fuel/menu/${p.id}`)} className={cx(p.archived && 'opacity-50')}>

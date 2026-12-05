@@ -177,6 +177,8 @@ export interface FoodItem {
   sodium?: number
   kosher?: KosherType
   cookState?: CookState
+  /** saved substitutes (food ids) for this item in a menu */
+  alternatives?: ID[]
 }
 
 export interface PlanMeal {
