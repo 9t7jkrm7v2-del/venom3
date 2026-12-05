@@ -1,0 +1,110 @@
+import { useEffect, useState, lazy, Suspense } from 'react'
+import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { LangCtx, useT } from './lib/i18n'
+import { useSettings } from './db/settings'
+import { db } from './db/db'
+import { Toaster, ConfirmHost } from './components/ui'
+import { TopBar, Dock } from './components/Shell'
+import { Splash } from './components/Splash'
+import { TimerWatcher, MiniRestTimer } from './features/timers/TimerWidgets'
+import { UpdatePrompt } from './components/UpdatePrompt'
+import { Background } from './components/Background'
+import Home from './features/home/Home'
+
+const Train = lazy(() => import('./features/training/Train'))
+const ProgramEditor = lazy(() => import('./features/training/ProgramEditor'))
+const LiveWorkout = lazy(() => import('./features/training/LiveWorkout'))
+const ExerciseProgress = lazy(() => import('./features/training/ExerciseProgress'))
+const SessionView = lazy(() => import('./features/training/SessionView'))
+const Fuel = lazy(() => import('./features/nutrition/Fuel'))
+const MenuEditor = lazy(() => import('./features/nutrition/MenuEditor'))
+const Body = lazy(() => import('./features/evolve/Evolve'))
+const Profile = lazy(() => import('./features/profile/Profile'))
+const Timers = lazy(() => import('./features/timers/TimersPage'))
+const RecoveryPage = lazy(() => import('./features/recovery/RecoveryPage'))
+const CardioPage = lazy(() => import('./features/cardio/CardioPage'))
+const Supplements = lazy(() => import('./features/supplements/Supplements'))
+const CheckInPage = lazy(() => import('./features/checkin/CheckInPage'))
+const RoadToPro = lazy(() => import('./features/competitions/RoadToPro'))
+const CalendarPage = lazy(() => import('./features/calendar/CalendarPage'))
+const ImportPage = lazy(() => import('./features/io/ImportPage'))
+const BackupPage = lazy(() => import('./features/io/BackupPage'))
+const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
+const TasksPage = lazy(() => import('./features/more/TasksPage'))
+const Analytics = lazy(() => import('./features/evolve/Analytics'))
+
+function ActiveWorkoutBanner() {
+  const { t } = useT()
+  const loc = useLocation(); const nav = useNavigate()
+  const active = useLiveQuery(() => db.sessions.where('status').equals('active').first(), [])
+  if (!active || loc.pathname.startsWith('/train/live')) return null
+  return (<>
+    <div className="h-16" aria-hidden />
+    <button onClick={() => nav('/train/live')} className="no-print fixed bottom-[calc(env(safe-area-inset-bottom)+4.6rem)] inset-x-3 z-30 card glow py-2.5 px-4 flex justify-between items-center text-sm max-w-3xl mx-auto">
+      <span>⚡ {t('אימון פעיל', 'Active workout')}: <b>{active.name}</b></span><span className="text-neon">{t('חזרה ←', 'Resume →')}</span>
+    </button>
+  </>)
+}
+
+export default function App() {
+  const s = useSettings()
+  const [splash, setSplash] = useState(() => !sessionStorage.getItem('venom.splash'))
+  useEffect(() => {
+    document.documentElement.lang = s.lang
+    document.documentElement.dir = s.lang === 'he' ? 'rtl' : 'ltr'
+  }, [s.lang])
+  useEffect(() => { if (splash) { const t = setTimeout(() => { setSplash(false); sessionStorage.setItem('venom.splash', '1') }, 2200); return () => clearTimeout(t) } }, [splash])
+
+  return (
+    <LangCtx.Provider value={s.lang}>
+      <HashRouter>
+        <div className="symbiote-bg min-h-full" dir={s.lang === 'he' ? 'rtl' : 'ltr'}>
+          <Background />
+          <TopBar />
+          <main className="relative z-10 max-w-3xl mx-auto pb-safe">
+            <Suspense fallback={<div className="p-10 text-center text-mute">…</div>}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/train" element={<Train />} />
+                <Route path="/train/program/:id" element={<ProgramEditor />} />
+                <Route path="/train/live" element={<LiveWorkout />} />
+                <Route path="/train/exercise/:key" element={<ExerciseProgress />} />
+                <Route path="/train/session/:id" element={<SessionView />} />
+                <Route path="/fuel" element={<Fuel />} />
+                <Route path="/fuel/menu/:id" element={<MenuEditor />} />
+                <Route path="/body" element={<Body />} />
+                <Route path="/evolve" element={<Navigate to="/body" replace />} />
+                <Route path="/supplements" element={<Supplements />} />
+                <Route path="/schedule" element={<CalendarPage />} />
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/evolve/analytics" element={<Analytics />} />
+                <Route path="/more" element={<Navigate to="/profile" replace />} />
+                <Route path="/more/timers" element={<Timers />} />
+                <Route path="/more/recovery" element={<RecoveryPage />} />
+                <Route path="/more/cardio" element={<CardioPage />} />
+                <Route path="/more/supplements" element={<Navigate to="/supplements" replace />} />
+                <Route path="/more/checkin" element={<CheckInPage />} />
+                <Route path="/more/pro" element={<RoadToPro />} />
+                <Route path="/more/calendar" element={<Navigate to="/schedule" replace />} />
+                <Route path="/more/import" element={<ImportPage />} />
+                <Route path="/more/backup" element={<BackupPage />} />
+                <Route path="/more/settings" element={<SettingsPage />} />
+                <Route path="/more/tasks" element={<TasksPage />} />
+                <Route path="*" element={<Home />} />
+              </Routes>
+            </Suspense>
+          </main>
+          <ActiveWorkoutBanner />
+          <MiniRestTimer />
+          <Dock />
+          <TimerWatcher />
+          <UpdatePrompt />
+          <Toaster />
+          <ConfirmHost />
+          {splash && <Splash onDone={() => { setSplash(false); sessionStorage.setItem('venom.splash', '1') }} />}
+        </div>
+      </HashRouter>
+    </LangCtx.Provider>
+  )
+}
