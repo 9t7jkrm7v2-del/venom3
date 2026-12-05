@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { db } from '../../db/db'
 import type { Program, ProgramDay, PlanExercise } from '../../db/types'
 import { saveProgram, newDay, newExercise, cloneDay, cloneExercise } from '../../db/training'
@@ -16,7 +16,8 @@ export default function ProgramEditor() {
   const nav = useNavigate()
   const unit = useUnit()
   const [p, setP] = useState<Program | null>(null)
-  const [openDay, setOpenDay] = useState<string | null>(null)
+  const [sp] = useSearchParams()
+  const [openDay, setOpenDay] = useState<string | null>(sp.get('open') || null)
   const [editEx, setEditEx] = useState<{ dayId: string; ex: PlanExercise; isNew: boolean } | null>(null)
   const [copyEx, setCopyEx] = useState<{ ex: PlanExercise } | null>(null)
   const [metaOpen, setMetaOpen] = useState(false)
