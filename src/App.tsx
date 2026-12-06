@@ -49,7 +49,12 @@ function ActiveWorkoutBanner() {
 
 export default function App() {
   const s = useSettings()
-  const [splash, setSplash] = useState(() => !sessionStorage.getItem('venom.splash'))
+  const [splash, setSplash] = useState(() => {
+    const fresh = !sessionStorage.getItem('venom.splash')
+    // A fresh launch always opens on the cover page (iOS may restore the last screen otherwise).
+    if (fresh && location.hash && location.hash !== '#/' && !location.hash.startsWith('#/train/live')) history.replaceState(null, '', location.pathname + location.search + '#/')
+    return fresh
+  })
   useEffect(() => {
     document.documentElement.lang = s.lang
     document.documentElement.dir = s.lang === 'he' ? 'rtl' : 'ltr'

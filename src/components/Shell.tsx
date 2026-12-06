@@ -28,7 +28,7 @@ export function TopBar() {
   const [open, setOpen] = useState(false)
   const minute = Math.floor(useNow() / 60000)
   const alerts = useLiveQuery(() => computeAlerts(s), [s, minute, loc.pathname]) ?? []
-  if (loc.pathname.startsWith('/train/live')) return null
+  if (loc.pathname.startsWith('/train/live') || loc.pathname === '/') return null
   return (
     <>
       <header className="no-print sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-void/70 backdrop-blur-xl">

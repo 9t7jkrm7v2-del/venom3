@@ -1,33 +1,26 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ResponsiveContainer, AreaChart, Area, YAxis } from 'recharts'
 import { db } from '../../db/db'
 import { useSettings } from '../../db/settings'
 import { activeProgram, dayFor, startWorkout } from '../../db/training'
 import { patchDay, menuFor } from '../../db/nutrition'
-import { currentPhase } from '../../db/competition'
-import { todayKey, addDays, timeHM, formatKey, inShabbatWindow } from '../../lib/dates'
-import { totals, sum, mean, isNum, dairyAllowedAt } from '../../lib/calc'
+import { currentPhase, nextCompetition } from '../../db/competition'
+import { todayKey, formatKey, inShabbatWindow } from '../../lib/dates'
+import { totals, sum } from '../../lib/calc'
 import { useT, muscleLabel } from '../../lib/i18n'
 import { useUnit } from '../../lib/units'
 import { uid } from '../../lib/id'
-import { Button, Ring, Bar, NumInput, Sheet, fmt, cx } from '../../components/ui'
+import { Button, Ring, NumInput, Sheet, fmt, cx } from '../../components/ui'
 import { Icon } from '../../components/Icons'
+import { Avatar } from '../../components/Avatar'
 import { useNow } from '../../lib/timers'
+import logo from '../../assets/logo.svg'
 
-function Tile({ title, icon, children, onClick, className }: { title: string; icon?: string; children: React.ReactNode; onClick?: () => void; className?: string }) {
-  return (
-    <section onClick={onClick} className={cx('card p-4 animate-rise', onClick && 'cursor-pointer active:scale-[.99] transition', className)}>
-      <div className="flex items-center gap-2 mb-3 text-mute">
-        {icon && <Icon name={icon} className="size-4" />}
-        <h3 className="text-xs font-semibold tracking-wider uppercase">{title}</h3>
-      </div>
-      {children}
-    </section>
-  )
-}
-
+/**
+ * Cover page ("עמוד שער"). Everything shown comes from the user's own data;
+ * a widget with no data says so and links to where it is entered.
+ */
 export default function Home() {
   const { t, lang } = useT()
   const s = useSettings()
@@ -39,156 +32,193 @@ export default function Home() {
   const [val, setVal] = useState<number | undefined>()
 
   const d = useLiveQuery(async () => {
-    const [prog, day, logs, cardio, weights, comps, tasks, supps, menu, sessions, events] = await Promise.all([
+    const [prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas] = await Promise.all([
       activeProgram(today), db.days.get(today), db.foodLogs.where('date').equals(today).toArray(),
-      db.cardio.where('date').equals(today).toArray(), db.weights.where('date').between(addDays(today, -30), today, true, true).sortBy('date'),
-      db.competitions.toArray(), db.tasks.toArray(), db.supplements.filter((x) => x.active).toArray(), menuFor(today),
-      db.sessions.where('date').equals(today).toArray(), db.events.where('date').between(today, addDays(today, 30), true, true).toArray(),
+      db.cardio.where('date').equals(today).toArray(), db.weights.orderBy('date').last(),
+      db.competitions.toArray(), db.supplements.filter((x) => x.active).toArray(), menuFor(today),
+      db.sessions.where('date').equals(today).toArray(), db.measurements.orderBy('date').reverse().toArray(),
     ])
-    return { prog, day, logs, cardio, weights, comps, tasks, supps, menu, sessions, events }
+    return { prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas }
   }, [today])
-  if (!d) return <div className="p-10" />
-  const { prog, day, logs, cardio, weights, comps, tasks, supps, menu, sessions, events } = d
+  if (!d) return <div className="min-h-dvh" />
+  const { prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas } = d
+
   const wd = dayFor(prog, today)
   const active = sessions.find((x) => x.status === 'active')
   const done = sessions.find((x) => x.status === 'done')
   const eaten = totals(logs.map((l) => l.item))
-  const goal = { kcal: menu?.kcal ?? s.goals.kcal, protein: menu?.protein ?? s.goals.protein, carbs: menu?.carbs ?? s.goals.carbs, fat: menu?.fat ?? s.goals.fat }
+  const kcalGoal = menu?.kcal ?? s.goals.kcal
   const burned = sum(cardio.map((c) => c.kcal))
   const cardioMin = sum(cardio.map((c) => c.minutes))
   const phase = currentPhase(comps, today)
-
-  // Daily progress = share of today's planned items that are done (only things that are actually planned count)
-  const items: { label: string; done: boolean }[] = []
-  if (wd && !wd.isRest) items.push({ label: t('אימון', 'Workout'), done: !!done })
-  for (const m of menu?.meals ?? []) items.push({ label: m.name, done: !!day?.completedMeals?.includes(m.id) })
-  for (const x of supps) items.push({ label: x.name, done: !!day?.supplementsTaken?.includes(x.id) })
-  for (const x of tasks.filter((x) => x.active && (x.daily || x.date === today))) items.push({ label: x.title, done: !!day?.tasksDone?.includes(x.id) })
-  if (s.goals.waterMl) items.push({ label: t('מים', 'Water'), done: (day?.waterMl ?? 0) >= s.goals.waterMl })
-  const pct = items.length ? Math.round((items.filter((i) => i.done).length / items.length) * 100) : undefined
-
-  const wChart = weights.map((w) => ({ date: w.date, kg: unit.show(w.kg, 2) }))
-  const thisW = mean(weights.filter((w) => w.date > addDays(today, -7)).map((w) => w.kg))
-  const prevW = mean(weights.filter((w) => w.date > addDays(today, -14) && w.date <= addDays(today, -7)).map((w) => w.kg))
-  const delta = isNum(thisW) && isNum(prevW) ? thisW - prevW : undefined
+  const comp = nextCompetition(comps, today)
+  const bfM = meas.find((m) => m.bfManual !== undefined || m.bfJP7 !== undefined)
+  const bf = bfM ? (bfM.bfMethod === 'manual' ? bfM.bfManual : bfM.bfJP7 ?? bfM.bfManual) : undefined
+  const age = s.birthYear ? new Date(now).getFullYear() - s.birthYear : undefined
   const muscles = [...new Set((wd?.exercises ?? []).map((e) => e.muscle).filter(Boolean))].map((m) => muscleLabel(m, lang))
+  const suppDone = supps.filter((x) => day?.supplementsTaken?.includes(x.id)).length
+  const mealsDone = (menu?.meals ?? []).filter((m) => day?.completedMeals?.includes(m.id)).length
+  const hour = new Date(now).getHours()
+  const hello = hour < 5 ? t('לילה טוב', 'Good night') : hour < 12 ? t('בוקר טוב', 'Good morning') : hour < 18 ? t('צהריים טובים', 'Good afternoon') : t('ערב טוב', 'Good evening')
 
-  // Next session: next timed calendar event, else next scheduled training day
-  const nowHM = timeHM(now)
-  const nextEvent = events.filter((e) => !e.done && (e.date > today || (e.date === today && (!e.time || e.time >= nowHM)))).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')))[0]
-  let nextTrain: { date: string; name: string } | undefined
-  for (let i = 1; i <= 7 && prog; i++) { const k = addDays(today, i); const x = dayFor(prog, k); if (x && !x.isRest) { nextTrain = { date: k, name: x.name }; break } }
-  const dairyAt = day?.lastMeatTs ? dairyAllowedAt(day.lastMeatTs, s.meatDairyWaitH) : undefined
+  // countdown to the next competition (local midnight of the show day)
+  let cd: { d: number; h: number; m: number; s: number } | undefined
+  if (comp?.date) {
+    const ms = Math.max(0, new Date(`${comp.date}T00:00:00`).getTime() - now)
+    cd = { d: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60 }
+  }
+
+  const stat = (label: string, v: string | undefined, u?: string) => (
+    <div className="min-w-0 text-center rounded-xl bg-surface-2/60 py-2">
+      <div className="num ltr font-black text-lg leading-none text-white">{v ?? '—'}{v && u && <span className="text-[10px] text-mute ms-0.5 font-semibold">{u}</span>}</div>
+      <div className="text-[10px] text-mute mt-1 tracking-wide">{label}</div>
+    </div>
+  )
 
   return (
-    <div className="px-4 space-y-3 pt-1">
-      {inShabbatWindow(s.shabbat, new Date(now)) && <div className="card p-3 text-sm">🕯️ {t('שבת שלום — התזכורות מושתקות. אפשר להשלים הכול אחרי צאת השבת.', 'Shabbat mode — reminders paused.')}</div>}
-      {!s.onboarded && (
-        <section className="card p-4 border-venom/60">
-          <div className="font-bold mb-1">{t('בוא נתחיל 👋', "Let's start 👋")}</div>
-          <p className="text-sm text-silver mb-3">{t('3 צעדים קצרים: הפרופיל שלך, תוכנית אימון, תפריט.', '3 quick steps: profile, training plan, menu.')}</p>
-          <div className="grid grid-cols-3 gap-2">
-            <Button size="sm" onClick={() => nav('/profile')}>{t('פרופיל', 'Profile')}</Button>
-            <Button size="sm" variant="soft" onClick={() => nav('/train')}>{t('אימונים', 'Training')}</Button>
-            <Button size="sm" variant="soft" onClick={() => nav('/fuel')}>{t('תפריט', 'Menu')}</Button>
+    <div className="gate relative min-h-dvh overflow-x-clip">
+      {/* ── HERO ─────────────────────────────── */}
+      <div className="gate-orb" aria-hidden />
+      <section className="relative pt-[max(env(safe-area-inset-top),1rem)] px-5 pb-6">
+        <div className="gate-grid" aria-hidden />
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <img src={logo} alt="" className="size-7 rounded-lg animate-pulse-glow" />
+            <span className="text-[11px] text-silver">{formatKey(today, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           </div>
-        </section>
-      )}
+          <button onClick={() => nav('/profile')} aria-label={t('פרופיל', 'Profile')}><Avatar size={34} /></button>
+        </div>
 
-      {/* Daily progress */}
-      <section className="card p-4 flex items-center gap-4 animate-rise">
-        <Ring value={pct ?? 0} max={100} size={84} stroke={9}>
-          <div className="font-black text-xl num">{pct !== undefined ? `${pct}%` : '—'}</div>
-        </Ring>
-        <div className="flex-1 min-w-0">
-          <div className="text-xs text-mute font-semibold tracking-wider uppercase">Daily Progress</div>
-          <div className="text-sm mt-1">{items.length ? `${items.filter((i) => i.done).length}/${items.length} ${t('הושלמו היום', 'done today')}` : t('אין עדיין משימות מתוכננות להיום', 'Nothing planned for today yet')}</div>
-          {phase && <div className="text-xs text-neon mt-1 truncate">{phase.phase.name} · {phase.comp.name}</div>}
+        <div className="relative z-10 mt-8 ltr select-none" aria-label="VENOM 3.0">
+          <div className="gate-echo display" aria-hidden>VENOM</div>
+          <h1 className="gate-title display">VENOM</h1>
+          <div className="flex items-end justify-between -mt-3">
+            <div className="text-[10px] tracking-[.45em] text-silver/80 pb-3">THE EVOLUTION<br />HAS BEGUN.</div>
+            <div className="gate-ver display">3.0</div>
+          </div>
+        </div>
+
+        <div className="relative z-10 mt-2 gate-marquee ltr" aria-hidden>
+          <div>{Array.from({ length: 2 }, (_, k) => <span key={k}>BUILT TO EVOLVE ✦ UNSTOPPABLE ✦ NO DAYS OFF FROM THE PLAN ✦ VENOM 3.0 ✦&nbsp;</span>)}</div>
         </div>
       </section>
 
-      {/* Today's workout */}
-      <Tile title={t('האימון של היום', "Today's Workout")} icon="training">
-        {active ? (
-          <Button size="lg" className="w-full" onClick={() => nav('/train/live')}>{t('המשך אימון', 'Resume Workout')} · {active.name}</Button>
-        ) : done ? (
-          <button onClick={() => nav(`/train/session/${done.id}`)} className="w-full flex items-center justify-between">
-            <span className="font-bold">✓ {done.name}</span><span className="text-sm text-neon">{t('סיכום', 'Summary')}</span>
-          </button>
-        ) : wd && !wd.isRest ? (<>
-          <div className="display text-2xl">{wd.name}</div>
-          <div className="text-sm text-mute mb-3">{muscles.join(' · ') || `${wd.exercises.length} ${t('תרגילים', 'exercises')}`}</div>
-          <Button size="lg" className="w-full" onClick={async () => { await startWorkout({ program: prog, day: wd }); nav('/train/live') }}>Start Workout</Button>
-        </>) : (
-          <button onClick={() => nav('/train')} className="w-full flex items-center justify-between text-start">
-            <span className="text-silver">{wd?.isRest ? t('יום מנוחה 🛌', 'Rest day 🛌') : prog ? t('אין אימון משובץ להיום', 'No workout today') : t('עוד אין תוכנית — צור אחת', 'No plan yet — create one')}</span>
+      <div className="relative z-10 px-4 space-y-3 -mt-2">
+        {inShabbatWindow(s.shabbat, new Date(now)) && <div className="card p-3 text-sm">🕯️ {t('שבת שלום — התזכורות מושתקות.', 'Shabbat mode — reminders paused.')}</div>}
+
+        {/* ── ATHLETE ─────────────────────────── */}
+        <button onClick={() => nav('/profile')} className="gate-card w-full text-start p-4 animate-rise">
+          <div className="flex items-center gap-3">
+            <span className="gate-avatar"><Avatar size={58} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] text-mute">{hello}</div>
+              <div className="font-black text-xl truncate" dir="auto">{s.profile.name || t('הוסף את השם שלך', 'Add your name')}</div>
+              <div className="text-xs text-neon truncate" dir="auto">{phase ? `${phase.phase.name} · ${phase.comp.name}` : s.profile.goal || t('הגדר מטרה בפרופיל', 'Set a goal in profile')}</div>
+            </div>
             <Icon name="chevron" className="size-5 text-mute rtl:rotate-180" />
-          </button>
-        )}
-      </Tile>
-
-      {/* Nutrition */}
-      <Tile title={t('תזונה', 'Nutrition')} icon="nutrition" onClick={() => nav('/fuel')}>
-        <div className="flex items-center gap-4">
-          <Ring value={eaten.kcal} max={goal.kcal} size={88} stroke={9}>
-            <div><div className="font-black num leading-none">{fmt(eaten.kcal)}</div><div className="text-[10px] text-mute num">/ {fmt(goal.kcal)}</div></div>
-          </Ring>
-          <div className="flex-1 space-y-2">
-            {([['protein', 'Protein', 'bg-neon'], ['carbs', 'Carbs', 'bg-sky-400'], ['fat', 'Fat', 'bg-amber-400']] as const).map(([k, l, c]) => (
-              <div key={k}><div className="flex justify-between text-xs mb-1"><span>{l}</span><span className="num text-mute ltr">{fmt(eaten[k])}/{fmt(goal[k])}g</span></div><Bar value={eaten[k]} max={goal[k]} color={c} /></div>
-            ))}
           </div>
-        </div>
-        {dairyAt && dairyAt > now && <div className="text-xs text-mute mt-3">🥩 {t('חלבי מ-', 'Dairy from ')}<b className="num text-silver">{timeHM(dairyAt)}</b></div>}
-      </Tile>
-
-      {/* Activity */}
-      <Tile title={t('פעילות', 'Activity')} icon="cardio">
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <button onClick={() => { setVal(day?.steps); setSheet('steps') }} className="rounded-2xl bg-surface-2 py-3">
-            <Icon name="steps" className="size-5 mx-auto text-emerald-400" /><div className="font-bold num mt-1 text-sm">{fmt(day?.steps)}</div><div className="text-[10px] text-mute">{t('צעדים', 'Steps')}</div>
-          </button>
-          <button onClick={() => nav('/more/cardio')} className="rounded-2xl bg-surface-2 py-3">
-            <Icon name="flame" className="size-5 mx-auto text-orange-400" /><div className="font-bold num mt-1 text-sm">{fmt(burned)}</div><div className="text-[10px] text-mute">{t('נשרפו', 'Burned')}</div>
-          </button>
-          <button onClick={() => nav('/more/cardio')} className="rounded-2xl bg-surface-2 py-3">
-            <Icon name="cardio" className="size-5 mx-auto text-rose-400" /><div className="font-bold num mt-1 text-sm">{fmt(cardioMin)}</div><div className="text-[10px] text-mute">{t('אירובי דק׳', 'Cardio min')}</div>
-          </button>
-          <button onClick={() => patchDay(today, (x) => ({ waterMl: (x.waterMl ?? 0) + 250 }))} className="rounded-2xl bg-surface-2 py-3" aria-label="+250ml">
-            <Icon name="water" className="size-5 mx-auto text-sky-400" /><div className="font-bold num mt-1 text-sm">{fmt(day?.waterMl ? day.waterMl / 1000 : undefined, 2)}L</div><div className="text-[10px] text-neon">+250</div>
-          </button>
-        </div>
-        {burned === undefined && <p className="text-[10px] text-mute mt-2">{t('"נשרפו" מוצג רק לפי קלוריות שהזנת באירובי.', '"Burned" only shows calories you logged.')}</p>}
-      </Tile>
-
-      {/* Progress */}
-      <Tile title={t('משקל', 'Progress')} icon="scale">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <div className="text-3xl font-black num ltr">{fmt(unit.show(weights.at(-1)?.kg), 1)}<span className="text-sm text-mute ms-1">{unit.label}</span></div>
-            <div className={cx('text-xs num ltr', delta === undefined ? 'text-mute' : 'text-silver')}>{delta !== undefined ? `${delta > 0 ? '+' : ''}${fmt(unit.show(delta), 2)} ${unit.label} / ${t('שבוע', 'week')}` : t('אין מספיק נתונים לשינוי שבועי', 'not enough data for weekly change')}</div>
+          <div className="grid grid-cols-4 gap-1.5 mt-4 pt-3 border-t border-line/70">
+            {stat(t('גיל', 'Age'), age !== undefined ? String(age) : undefined)}
+            {stat(t('גובה', 'Height'), s.heightCm ? String(s.heightCm) : undefined, 'cm')}
+            {stat(t('משקל', 'Weight'), lastW ? fmt(unit.show(lastW.kg), 1) : undefined, unit.label)}
+            {stat(t('שומן', 'Body fat'), bf !== undefined ? fmt(bf, 1) : undefined, '%')}
           </div>
-          <Button size="sm" onClick={() => { setVal(undefined); setSheet('weight') }}>+ {t('שקילה', 'Weigh-in')}</Button>
-        </div>
-        {wChart.length > 1 && (
-          <div className="h-20 mt-2 ltr" onClick={() => nav('/body')}>
-            <ResponsiveContainer><AreaChart data={wChart} margin={{ top: 4, bottom: 0, left: 0, right: 0 }}>
-              <defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#A855F7" stopOpacity={0.45} /><stop offset="1" stopColor="#A855F7" stopOpacity={0} /></linearGradient></defs>
-              <YAxis hide domain={['dataMin - 0.5', 'dataMax + 0.5']} />
-              <Area type="monotone" dataKey="kg" stroke="#A855F7" strokeWidth={2} fill="url(#wg)" />
-            </AreaChart></ResponsiveContainer>
+        </button>
+
+        {/* ── COUNTDOWN ───────────────────────── */}
+        <section className="gate-card gate-count p-4 animate-rise" onClick={() => nav('/more/pro')}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-mute"><Icon name="trophy" className="size-4 text-neon" /><span className="text-[11px] font-semibold tracking-[.2em] uppercase ltr">Countdown</span></div>
+            {comp && <span className="text-[11px] text-silver truncate max-w-[60%]" dir="auto">{comp.name}</span>}
           </div>
-        )}
-      </Tile>
+          {cd ? (<>
+            <div className="mt-3 grid grid-cols-[1.45fr_1fr_1fr_1fr] gap-2 ltr">
+              {([[cd.d, t('ימים', 'DAYS')], [cd.h, t('שעות', 'HRS')], [cd.m, t('דקות', 'MIN')], [cd.s, t('שניות', 'SEC')]] as const).map(([v, l], i) => (
+                <div key={i} className={cx('rounded-2xl py-3 text-center', i === 0 ? 'bg-venom/25 border border-venom/50' : 'bg-surface-2/80')}>
+                  <div className={cx('display num leading-none', i === 0 ? 'text-[2.1rem] text-white text-glow' : 'text-[1.7rem] text-silver')}>{String(v).padStart(2, '0')}</div>
+                  <div className="text-[9px] text-mute mt-1.5 tracking-widest">{l}</div>
+                </div>
+              ))}
+            </div>
+            <div className="text-[11px] text-mute mt-2.5" dir="auto">{formatKey(comp!.date!, lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}{comp!.location && ` · ${comp!.location}`}</div>
+          </>) : (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="text-sm text-silver">{t('עוד לא הוגדרה תחרות. הוסף תחרות כדי לראות ספירה לאחור.', 'No competition set yet. Add one to start the countdown.')}</span>
+              <span className="shrink-0 text-xs px-3 py-1.5 rounded-full bg-venom text-white font-bold">+ {t('תחרות', 'Show')}</span>
+            </div>
+          )}
+        </section>
 
-      {/* Next session */}
-      <Tile title={t('הבא ביומן', 'Next Session')} icon="schedule" onClick={() => nav('/schedule')}>
-        {nextEvent ? <div><div className="font-bold">{nextEvent.title}</div><div className="text-sm text-mute">{formatKey(nextEvent.date, lang, { weekday: 'long', day: 'numeric', month: 'short' })}{nextEvent.time && ` · ${nextEvent.time}`}</div></div>
-          : nextTrain ? <div><div className="font-bold">{nextTrain.name}</div><div className="text-sm text-mute">{formatKey(nextTrain.date, lang, { weekday: 'long', day: 'numeric', month: 'short' })}</div></div>
-          : <div className="text-sm text-mute">{t('אין משהו מתוכנן', 'Nothing scheduled')}</div>}
-      </Tile>
+        {/* ── ACTIVITY ────────────────────────── */}
+        <div className="grid grid-cols-2 gap-3">
+          <button onClick={() => { setVal(day?.steps); setSheet('steps') }} className="gate-card p-4 text-start animate-rise">
+            <div className="flex items-center gap-1.5 text-mute text-[11px] font-semibold"><Icon name="steps" className="size-4 text-emerald-400" />{t('צעדים', 'Steps')}</div>
+            <div className="flex items-center gap-3 mt-3">
+              <Ring value={day?.steps} max={s.goals.steps} size={54} stroke={6} color="#34D399"><span className="text-[10px] num text-mute">{s.goals.steps && day?.steps ? `${Math.min(999, Math.round((day.steps / s.goals.steps) * 100))}%` : ''}</span></Ring>
+              <div className="min-w-0">
+                <div className="num font-black text-2xl leading-none">{fmt(day?.steps)}</div>
+                <div className="text-[10px] text-mute mt-1 num">{s.goals.steps ? `/ ${fmt(s.goals.steps)}` : t('לחץ להזנה', 'Tap to enter')}</div>
+              </div>
+            </div>
+          </button>
+          <button onClick={() => nav('/more/cardio')} className="gate-card p-4 text-start animate-rise">
+            <div className="flex items-center gap-1.5 text-mute text-[11px] font-semibold"><Icon name="flame" className="size-4 text-orange-400" />{t('קלוריות שנשרפו', 'Burned')}</div>
+            <div className="flex items-center gap-3 mt-3">
+              <div className="size-[54px] rounded-full grid place-items-center bg-orange-500/10 border border-orange-400/40"><Icon name="flame" className="size-6 text-orange-400" /></div>
+              <div className="min-w-0">
+                <div className="num font-black text-2xl leading-none">{fmt(burned)}</div>
+                <div className="text-[10px] text-mute mt-1">{cardioMin ? `${fmt(cardioMin)} ${t('דק׳ אירובי', 'cardio min')}` : t('לפי האירובי שהזנת', 'from logged cardio')}</div>
+              </div>
+            </div>
+          </button>
+        </div>
 
-      <div className="text-center text-[10px] tracking-[.5em] text-mute py-3 ltr">BUILT TO EVOLVE</div>
+        {/* ── TODAY'S PLAN ────────────────────── */}
+        <section className="gate-card p-4 animate-rise">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-[11px] text-mute font-semibold tracking-[.2em] uppercase ltr">Today’s Plan</h3>
+            <button onClick={() => nav('/schedule')} className="text-[11px] text-neon">{t('יומן ←', 'Schedule →')}</button>
+          </div>
+
+          {/* workout */}
+          <div className="rounded-2xl bg-gradient-to-l from-venom/30 via-venom/10 to-transparent border border-venom/30 p-3.5">
+            <div className="flex items-center gap-3">
+              <span className="size-11 rounded-xl grid place-items-center bg-venom/30 text-neon shrink-0"><Icon name="training" className="size-6" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] text-mute">{t('אימון', 'Workout')}</div>
+                {active ? <div className="font-bold truncate">{active.name}</div>
+                  : done ? <div className="font-bold truncate">✓ {done.name}</div>
+                  : wd && !wd.isRest ? <><div className="display text-xl leading-tight truncate">{wd.name}</div><div className="text-[11px] text-silver truncate">{muscles.join(' · ') || `${wd.exercises.length} ${t('תרגילים', 'exercises')}`}</div></>
+                  : <div className="font-semibold text-silver">{wd?.isRest ? t('יום מנוחה 🛌', 'Rest day 🛌') : prog ? t('אין אימון משובץ היום', 'No workout today') : t('עוד אין תוכנית', 'No plan yet')}</div>}
+              </div>
+            </div>
+            {active ? <Button className="w-full mt-3" onClick={() => nav('/train/live')}>{t('המשך אימון', 'Resume')}</Button>
+              : done ? <Button variant="soft" className="w-full mt-3" onClick={() => nav(`/train/session/${done.id}`)}>{t('סיכום האימון', 'Summary')}</Button>
+              : wd && !wd.isRest && wd.exercises.length ? <Button className="w-full mt-3 glow" onClick={async () => { await startWorkout({ program: prog, day: wd }); nav('/train/live') }}>Start Workout</Button>
+              : !prog ? <Button variant="soft" className="w-full mt-3" onClick={() => nav('/train')}>+ {t('בניית תוכנית', 'Build a plan')}</Button> : null}
+          </div>
+
+          {/* menu + supplements */}
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <button onClick={() => nav('/fuel')} className="rounded-2xl bg-surface-2/80 p-3 text-start">
+              <div className="flex items-center gap-1.5 text-[10px] text-mute"><Icon name="nutrition" className="size-4 text-sky-400" />{t('תזונה', 'Nutrition')}</div>
+              <div className="num font-black text-lg mt-1 leading-none">{fmt(eaten.kcal ?? 0)}<span className="text-[10px] text-mute font-semibold"> / {fmt(kcalGoal)} kcal</span></div>
+              <div className="text-[10px] text-silver mt-1 truncate" dir="auto">{menu ? `${menu.name} · ${mealsDone}/${menu.meals.length} ${t('ארוחות', 'meals')}` : t('לא הוגדר תפריט להיום', 'No menu for today')}</div>
+            </button>
+            <button onClick={() => nav('/supplements')} className="rounded-2xl bg-surface-2/80 p-3 text-start">
+              <div className="flex items-center gap-1.5 text-[10px] text-mute"><Icon name="supplements" className="size-4 text-amber-400" />{t('תוספים', 'Supplements')}</div>
+              <div className="num font-black text-lg mt-1 leading-none">{supps.length ? `${suppDone}/${supps.length}` : '—'}</div>
+              <div className="text-[10px] text-silver mt-1">{supps.length ? (suppDone === supps.length ? t('הכול נלקח ✓', 'All taken ✓') : t('נלקחו היום', 'taken today')) : t('אין תוספים ברשימה', 'No supplements listed')}</div>
+            </button>
+          </div>
+          <button onClick={() => { setVal(undefined); setSheet('weight') }} className="w-full mt-2 rounded-2xl bg-surface-2/80 p-3 flex items-center justify-between">
+            <span className="flex items-center gap-2 text-sm"><Icon name="scale" className="size-4 text-neon" />{t('שקילת בוקר', 'Morning weigh-in')}</span>
+            <span className="text-xs text-neon">{lastW?.date === today ? `✓ ${fmt(unit.show(lastW.kg), 1)} ${unit.label}` : `+ ${t('הוסף', 'Add')}`}</span>
+          </button>
+        </section>
+
+        <div className="text-center text-[10px] tracking-[.6em] text-mute py-4 ltr">BUILT TO EVOLVE</div>
+      </div>
 
       <Sheet open={sheet === 'steps'} onClose={() => setSheet(null)} title={t('צעדים היום', 'Steps today')}>
         <NumInput value={val} onChange={setVal} decimals={false} autoFocus className="!text-2xl !py-4" />

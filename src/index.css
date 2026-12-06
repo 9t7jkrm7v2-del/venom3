@@ -74,3 +74,58 @@ select.field { appearance: none; }
   .print-area * { color: #000 !important; background: transparent !important; border-color: #ccc !important; box-shadow: none !important }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+
+/* ── Cover page (עמוד שער) ───────────────────────── */
+@keyframes gateShine { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+@keyframes gateSpin { to { transform: rotate(360deg) } }
+@keyframes gateMarquee { to { transform: translateX(-50%) } }
+@keyframes gateFlicker { 0%,92%,100% { opacity: 1 } 93% { opacity: .55 } 95% { opacity: 1 } 97% { opacity: .7 } }
+@keyframes gateIn { from { opacity: 0; transform: translateY(24px) skewY(4deg); filter: blur(8px) } to { opacity: 1; transform: none; filter: none } }
+.gate-orb {
+  position: absolute; width: 140vw; height: 140vw; max-width: 900px; max-height: 900px; left: 50%; top: -32vw;
+  margin-left: max(-70vw, -450px); border-radius: 50%; filter: blur(70px); opacity: .5; pointer-events: none; z-index: 0;
+  background: conic-gradient(from 0deg, #7c3aed, #0a0a10 25%, #c026d3 45%, #0a0a10 65%, #8b5cf6 85%, #7c3aed);
+  animation: gateSpin 22s linear infinite;
+}
+.gate-grid {
+  position: absolute; inset: 0; pointer-events: none; opacity: .22;
+  background-image: linear-gradient(#a855f733 1px, transparent 1px), linear-gradient(90deg, #a855f733 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(80% 70% at 50% 40%, #000 20%, transparent 75%); mask-image: radial-gradient(80% 70% at 50% 40%, #000 20%, transparent 75%);
+}
+.gate-title {
+  position: relative; margin: 0; font-size: clamp(4rem, 22vw, 9.5rem); line-height: .8; letter-spacing: -.03em; font-weight: 900; font-style: italic; padding-inline-end: .08em;
+  background: linear-gradient(100deg, #fff 0%, #e9d5ff 30%, #fff 42%, #a855f7 50%, #fff 58%, #e9d5ff 70%, #fff 100%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 22px #a855f7aa) drop-shadow(0 6px 0 #4c1d95);
+  animation: gateShine 6s linear infinite, gateIn .9s cubic-bezier(.2,.9,.2,1) both;
+}
+.gate-echo {
+  position: absolute; top: -.5em; left: .04em; font-size: clamp(4rem, 22vw, 9.5rem); line-height: .8; font-weight: 900; font-style: italic; letter-spacing: -.02em;
+  color: transparent; -webkit-text-stroke: 1px #a855f766; opacity: .8; pointer-events: none; transform: scale(1.04);
+  animation: gateIn 1.2s .1s cubic-bezier(.2,.9,.2,1) both;
+}
+.gate-ver {
+  font-size: clamp(3.4rem, 19vw, 7.5rem); line-height: .85; font-weight: 900; font-style: italic; color: #a855f7;
+  text-shadow: 0 0 12px #a855f7, 0 0 42px #a855f7aa, 0 0 90px #7c3aed88;
+  animation: gateFlicker 5s infinite, gateIn 1s .25s cubic-bezier(.2,.9,.2,1) both;
+}
+.gate-marquee { overflow: hidden; border-block: 1px solid #a855f740; background: #a855f712; padding: .4rem 0; transform: rotate(-2deg); margin-inline: -1.5rem; }
+.gate-marquee > div { display: flex; width: max-content; animation: gateMarquee 18s linear infinite; }
+.gate-marquee span { white-space: nowrap; font-family: var(--font-display); font-weight: 800; font-size: .72rem; letter-spacing: .3em; color: #d8b4fe; }
+.gate-card {
+  position: relative; border-radius: 1.5rem; overflow: hidden;
+  background: linear-gradient(160deg, #1d1729f0 0%, #110e18f2 60%, #0c0a12f5 100%);
+  border: 1px solid #a855f72e; box-shadow: 0 10px 40px -18px #a855f799, inset 0 1px 0 #ffffff0d;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.gate-card::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 50% at 100% 0%, #a855f722, transparent 70%); }
+.gate-card > * { position: relative; }
+.gate-count { cursor: pointer; }
+.gate-count::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--a, 0deg), transparent 0 70%, #a855f7 85%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: gateBorder 4s linear infinite; }
+@property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes gateBorder { to { --a: 360deg } }
+.gate-avatar { display: inline-grid; padding: 3px; border-radius: 9999px; background: conic-gradient(#a855f7, #ec4899, #7c3aed, #a855f7); box-shadow: 0 0 18px #a855f788; }
+@media (prefers-reduced-motion: reduce) { .gate-orb, .gate-title, .gate-ver, .gate-marquee > div, .gate-count::after { animation: none } }
