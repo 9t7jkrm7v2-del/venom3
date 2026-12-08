@@ -16,6 +16,7 @@ import { Icon } from '../../components/Icons'
 import { Avatar } from '../../components/Avatar'
 import { useNow } from '../../lib/timers'
 import logo from '../../assets/logo.svg'
+import { useIsTrainee } from '../../db/role'
 
 /**
  * Cover page ("עמוד שער"). Everything shown comes from the user's own data;
@@ -26,6 +27,7 @@ export default function Home() {
   const s = useSettings()
   const nav = useNavigate()
   const unit = useUnit()
+  const trainee = useIsTrainee()
   const today = todayKey()
   const now = useNow()
   const [sheet, setSheet] = useState<null | 'steps' | 'weight'>(null)
@@ -85,6 +87,7 @@ export default function Home() {
           <div className="flex items-center gap-2">
             <img src={logo} alt="" className="size-7 rounded-lg animate-pulse-glow" />
             <span className="text-[11px] text-silver">{formatKey(today, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+            <span className={cx('text-[10px] font-bold px-2 py-0.5 rounded-full', trainee ? 'bg-emerald-400/15 text-emerald-300' : 'bg-venom/25 text-neon')}>{trainee ? t('מתאמן', 'TRAINEE') : t('מאמן', 'COACH')}</span>
           </div>
           <button onClick={() => nav('/profile')} aria-label={t('פרופיל', 'Profile')}><Avatar size={34} /></button>
         </div>
@@ -189,13 +192,13 @@ export default function Home() {
                 {active ? <div className="font-bold truncate">{active.name}</div>
                   : done ? <div className="font-bold truncate">✓ {done.name}</div>
                   : wd && !wd.isRest ? <><div className="display text-xl leading-tight truncate">{wd.name}</div><div className="text-[11px] text-silver truncate">{muscles.join(' · ') || `${wd.exercises.length} ${t('תרגילים', 'exercises')}`}</div></>
-                  : <div className="font-semibold text-silver">{wd?.isRest ? t('יום מנוחה 🛌', 'Rest day 🛌') : prog ? t('אין אימון משובץ היום', 'No workout today') : t('עוד אין תוכנית', 'No plan yet')}</div>}
+                  : <div className="font-semibold text-silver">{wd?.isRest ? t('יום מנוחה 🛌', 'Rest day 🛌') : prog ? t('אין אימון משובץ היום', 'No workout today') : trainee ? t('המאמן עוד לא שלח תוכנית', 'No plan from your coach yet') : t('עוד אין תוכנית', 'No plan yet')}</div>}
               </div>
             </div>
             {active ? <Button className="w-full mt-3" onClick={() => nav('/train/live')}>{t('המשך אימון', 'Resume')}</Button>
               : done ? <Button variant="soft" className="w-full mt-3" onClick={() => nav(`/train/session/${done.id}`)}>{t('סיכום האימון', 'Summary')}</Button>
               : wd && !wd.isRest && wd.exercises.length ? <Button className="w-full mt-3 glow" onClick={async () => { await startWorkout({ program: prog, day: wd }); nav('/train/live') }}>Start Workout</Button>
-              : !prog ? <Button variant="soft" className="w-full mt-3" onClick={() => nav('/train')}>+ {t('בניית תוכנית', 'Build a plan')}</Button> : null}
+              : !prog && !trainee ? <Button variant="soft" className="w-full mt-3" onClick={() => nav('/train')}>+ {t('בניית תוכנית', 'Build a plan')}</Button> : null}
           </div>
 
           {/* menu + supplements */}

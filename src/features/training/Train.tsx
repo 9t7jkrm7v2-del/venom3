@@ -10,10 +10,12 @@ import { Icon } from '../../components/Icons'
 import { LibraryTab } from './ExerciseLibrary'
 import type { PlanExercise } from '../../db/types'
 import { setVolume, sum } from '../../lib/calc'
+import { useIsTrainee } from '../../db/role'
 
 export default function Train() {
   const { t, lang } = useT()
   const nav = useNavigate()
+  const trainee = useIsTrainee()
   const [tab, setTab] = useState<'days' | 'programs' | 'library' | 'history' | 'exercises'>('days')
   const [openDay, setOpenDay] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
@@ -35,10 +37,10 @@ export default function Train() {
   return (
     <div>
       <PageHeader title={t('אימונים', 'Training')} sub={current ? current.name : undefined}
-        action={current ? <Button size="sm" variant="soft" onClick={() => nav(`/train/program/${current.id}`)}><Icon name="edit" className="size-4 inline" /> {t('עריכה', 'Edit')}</Button> : undefined} />
+        action={current && !trainee ? <Button size="sm" variant="soft" onClick={() => nav(`/train/program/${current.id}`)}><Icon name="edit" className="size-4 inline" /> {t('עריכה', 'Edit')}</Button> : undefined} />
       <div className="px-4 space-y-3">
         {tab === 'days' && (<>
-          {!current && <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין תוכנית פעילה. צור תוכנית חדשה או ייבא מהפרופיל ← ייבוא.', 'No active plan. Create one or import from Profile → Import.')}</Empty>}
+          {!current && (trainee ? <Empty>{t('המאמן עוד לא הגדיר לך תוכנית אימון.', 'Your coach has not set a plan yet.')}</Empty> : <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין תוכנית פעילה. צור תוכנית חדשה או ייבא מהפרופיל ← ייבוא.', 'No active plan. Create one or import from Profile → Import.')}</Empty>)}
           {current?.days.filter((d) => !d.isRest).map((d) => {
             const open = openDay === d.id
             const isToday = todayDay?.id === d.id
@@ -73,19 +75,19 @@ export default function Train() {
           })}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="soft" onClick={async () => { await startWorkout({ name: t('אימון חופשי', 'Free workout') }); nav('/train/live') }}>{t('אימון חופשי', 'Free workout')}</Button>
-            <Button variant="soft" onClick={() => setTab('programs')}>{t('כל התוכניות', 'All plans')}</Button>
+            {trainee ? <Button variant="soft" onClick={() => setTab('history')}>{t('היסטוריה', 'History')}</Button> : <Button variant="soft" onClick={() => setTab('programs')}>{t('כל התוכניות', 'All plans')}</Button>}
           </div>
-          <Button variant="outline" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית חדשה', 'Build a new plan')}</Button>
+          {!trainee && <Button variant="outline" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית חדשה', 'Build a new plan')}</Button>}
         </>)}
         <div className="flex gap-2 overflow-x-auto pt-1">
           <Chip active={tab === 'days'} onClick={() => setTab('days')}>{t('ימי אימון', 'Days')}</Chip>
-          <Chip active={tab === 'programs'} onClick={() => setTab('programs')}>{t('תוכניות', 'Plans')}</Chip>
-          <Chip active={tab === 'library'} onClick={() => setTab('library')}>{t('מאגר תרגילים', 'Library')}</Chip>
+          {!trainee && <Chip active={tab === 'programs'} onClick={() => setTab('programs')}>{t('תוכניות', 'Plans')}</Chip>}
+          {!trainee && <Chip active={tab === 'library'} onClick={() => setTab('library')}>{t('מאגר תרגילים', 'Library')}</Chip>}
           <Chip active={tab === 'history'} onClick={() => setTab('history')}>{t('היסטוריה', 'History')}</Chip>
           <Chip active={tab === 'exercises'} onClick={() => setTab('exercises')}>{t('שיאים', 'PRs')}</Chip>
         </div>
 
-        {tab === 'programs' && (<>
+        {tab === 'programs' && !trainee && (<>
           <Button size="lg" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>
           {!active.length && <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין עדיין תוכניות. אפשר ליצור ידנית או לייבא מ-MORE ← ייבוא.', 'No programs yet. Create one or import from MORE → Import.')}</Empty>}
           {active.map((p) => (
@@ -118,7 +120,7 @@ export default function Train() {
           )}
         </>)}
 
-        {tab === 'library' && <LibraryTab />}
+        {tab === 'library' && !trainee && <LibraryTab />}
 
         {tab === 'history' && (
           sessions.length ? sessions.map((s) => {

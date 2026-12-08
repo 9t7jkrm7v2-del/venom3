@@ -1,3 +1,5 @@
+import { useIsTrainee } from '../../db/role'
+import { RoleCard } from '../../components/RoleCard'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -54,6 +56,7 @@ export default function Profile() {
     if (old) await db.photos.delete(old)
     toast(t('תמונת הפרופיל עודכנה', 'Profile photo updated'))
   }
+  const trainee = useIsTrainee()
   function openEdit() { setDraft({ p: { ...s.profile }, heightCm: s.heightCm, birthYear: s.birthYear }); setEdit(true) }
   async function saveEdit() {
     await saveSettings({ profile: draft.p, heightCm: draft.heightCm, birthYear: draft.birthYear })
@@ -68,7 +71,7 @@ export default function Profile() {
     ['/more/recovery', 'moon', 'Recovery', t('שינה, אנרגיה, עיכול', 'Sleep, energy, digestion')],
     ['/more/tasks', 'list', t('משימות יומיות', 'Daily tasks'), t('הרגלים וצ׳קליסט', 'Habits')],
     ['/more/timers', 'clock', t('טיימרים', 'Timers'), t('מנוחה, ידני, אירובי', 'Rest, manual, cardio')],
-    ['/more/import', 'import', t('ייבוא', 'Import'), 'PDF · Excel · CSV'],
+    ...(trainee ? [] : [['/more/import', 'import', t('ייבוא', 'Import'), 'PDF · Excel · CSV'] as [string, string, string, string]]),
     ['/more/backup', 'save', t('גיבוי וייצוא', 'Backup'), 'JSON · CSV'],
     ['/more/settings', 'settings', t('הגדרות', 'Settings'), t('יעדים, שבת, יחידות, רקע', 'Goals, Shabbat, units')],
   ]
@@ -95,6 +98,8 @@ export default function Profile() {
         <Stat label={t('שינוי מצטבר', 'Change')} value={change === undefined ? '—' : `${change > 0 ? '+' : ''}${fmt(unit.show(change), 1)}`} unit={change === undefined ? undefined : unit.label} />
         <div className="col-span-3 text-xs text-mute">{t('תאריך התחלה', 'Start date')}: <span className="text-silver">{s.profile.startDate ? formatKey(s.profile.startDate, lang, { day: 'numeric', month: 'short', year: 'numeric' }) : weights[0] ? formatKey(weights[0].date, lang, { day: 'numeric', month: 'short', year: 'numeric' }) + ` (${t('שקילה ראשונה', 'first weigh-in')})` : '—'}</span></div>
       </section>
+
+      <RoleCard />
 
       <section className="card p-4">
         <div className="flex gap-2 mb-3">

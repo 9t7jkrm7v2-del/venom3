@@ -1,3 +1,4 @@
+import { useIsTrainee } from '../../db/role'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, TABLE_NAMES, type TableName } from '../../db/db'
@@ -8,6 +9,7 @@ import { PageHeader, Card, Button, Toggle, Select, confirmAsk, toast } from '../
 
 export default function BackupPage() {
   const { t } = useT()
+  const trainee = useIsTrainee()
   const [photos, setPhotos] = useState(true)
   const [table, setTable] = useState<TableName>('weights')
   const [pending, setPending] = useState<Backup | null>(null)
@@ -26,7 +28,7 @@ export default function BackupPage() {
           <Button className="w-full mt-2" disabled={busy} onClick={async () => { setBusy(true); const b = await exportAll({ includePhotos: photos }); download(`venom3-backup-${todayKey()}.json`, JSON.stringify(b)); localStorage.setItem('venom.lastBackup', todayKey()); setBusy(false) }}>💾 {t('הורד גיבוי', 'Download backup')}</Button>
           <div className="text-xs text-mute mt-2">{t('גיבוי אחרון', 'Last backup')}: {lastBackup ?? t('אף פעם', 'never')}</div>
         </Card>
-        <Card title={t('שחזור מגיבוי', 'Restore')}>
+        {!trainee && <Card title={t('שחזור מגיבוי', 'Restore')}>
           <label className="block text-center border border-line rounded-xl py-3 cursor-pointer">📂 {t('בחר קובץ גיבוי', 'Choose backup file')}
             <input type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return
@@ -43,7 +45,7 @@ export default function BackupPage() {
               setBusy(true); try { const r = await importBackup(pending, 'replace'); toast(`${t('שוחזרו', 'Restored')} ${r.added}`) } catch (er) { toast((er as Error).message, 'err') } setPending(null); setBusy(false)
             }}>{t('שחזור מלא (מחליף הכול)', 'Full restore (replace all)')}</Button>
           </div>}
-        </Card>
+        </Card>}
         <Card title={t('ייצוא CSV (לאקסל)', 'CSV export (Excel)')}>
           <Button variant="soft" className="w-full" onClick={async () => download(`venom3-sets-${todayKey()}.csv`, await setsCSV(), 'text/csv')}>{t('כל הסטים באימונים', 'All workout sets')}</Button>
           <div className="flex gap-2 mt-2">

@@ -1,3 +1,4 @@
+import { useIsTrainee } from '../../db/role'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
@@ -22,6 +23,7 @@ import { BlobImage } from '../../components/BlobImage'
 
 export default function Fuel() {
   const { t } = useT()
+  const trainee = useIsTrainee()
   const [tab, setTab] = useState<'log' | 'menus' | 'foods' | 'swap' | 'recipes'>('log')
   const lib = tab === 'foods' || tab === 'swap' || tab === 'recipes'
   return (
@@ -29,7 +31,7 @@ export default function Fuel() {
       <PageHeader title={t('תזונה', 'Nutrition')} />
       <div className="px-4 flex gap-2 overflow-x-auto pb-3">
         <Chip active={tab === 'log'} onClick={() => setTab('log')}>{t('היום', 'Today')}</Chip>
-        <Chip active={tab === 'menus'} onClick={() => setTab('menus')}>{t('תפריטים', 'Menus')}</Chip>
+        {!trainee && <Chip active={tab === 'menus'} onClick={() => setTab('menus')}>{t('תפריטים', 'Menus')}</Chip>}
         <Chip active={lib} onClick={() => setTab('foods')}>{t('ספרייה', 'Library')}</Chip>
       </div>
       {lib && <div className="px-4 flex gap-2 pb-3 -mt-1">
@@ -38,7 +40,7 @@ export default function Fuel() {
       </div>}
       <div className="px-4 space-y-3">
         {tab === 'log' && <FoodLogTab />}
-        {tab === 'menus' && <MenusTab />}
+        {tab === 'menus' && !trainee && <MenusTab />}
         {tab === 'foods' && <FoodsTab />}
         {tab === 'swap' && <SwapTab />}
         {tab === 'recipes' && <RecipesTab />}

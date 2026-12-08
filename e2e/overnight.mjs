@@ -46,8 +46,9 @@ await p.keyboard.press('Escape'); await p.waitForTimeout(500); await shot('11-da
 
 // 4. Auto rest: start a workout of day 1 and type weight + reps only
 await p.goto(URL + '#/train'); await p.waitForTimeout(700); await shot('12-train')
-if (!(await p.getByRole('button', { name: 'Start Workout' }).count())) { await p.locator('section button:has-text("יום 1")').first().click(); await p.waitForTimeout(300) }
-await p.getByRole('button', { name: 'Start Workout' }).first().click(); await p.waitForTimeout(900)
+const d1 = p.locator('section', { has: p.locator('.display', { hasText: /^יום 1$/ }) }).first()
+if (!(await d1.getByRole('button', { name: 'Start Workout' }).count())) { await d1.locator('button').first().click(); await p.waitForTimeout(300) }
+await d1.getByRole('button', { name: 'Start Workout' }).click(); await p.waitForTimeout(900)
 await shot('12b-live'); await p.locator('input[aria-label=weight]').first().fill('60'); await p.locator('input[aria-label=reps]').first().fill('10')
 await shot('13-typed'); await p.waitForTimeout(2200); await shot('14-auto-rest')
 const restVisible = await p.locator('text=/סט 2|set 2/').count()

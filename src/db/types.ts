@@ -340,5 +340,9 @@ export interface Settings {
   bgStrength: number // 0-100 visibility of the photo
   /** built-in libraries already seeded (version per library) */
   seeds?: { foods?: number; exercises?: number }
+  /** coach (full editing) or trainee (coach content read-only). undefined = coach */
+  role?: 'coach' | 'trainee'
+  /** hashed coach code needed to leave trainee mode */
+  coachCode?: string
   profile: { name?: string; avatarPhotoId?: string; goal?: string; startWeightKg?: number; targetWeightKg?: number; startDate?: DateKey }
 }
