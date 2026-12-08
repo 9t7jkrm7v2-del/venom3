@@ -1,3 +1,4 @@
+import { currentRole, LockedError } from '../db/role'
 import { db, TABLE_NAMES, type TableName } from '../db/db'
 import { blobToDataURL, dataURLToBlob } from './image'
 import { toCSV } from './importParse'
@@ -37,6 +38,7 @@ export function validateBackup(data: unknown): ValidationResult {
 
 /** merge = add only rows whose key doesn't exist yet (no duplicates, nothing overwritten). replace = wipe and restore. */
 export async function importBackup(b: Backup, mode: 'merge' | 'replace'): Promise<{ added: number; skipped: number }> {
+  if (currentRole() === 'trainee') throw new LockedError()
   const v = validateBackup(b)
   if (!v.ok) throw new Error(v.errors.join('\n'))
   let added = 0, skipped = 0

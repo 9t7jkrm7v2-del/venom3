@@ -6,10 +6,12 @@ import { uid } from '../../lib/id'
 import { useT } from '../../lib/i18n'
 import { todayKey, addDays, formatKey } from '../../lib/dates'
 import { patchDay } from '../../db/nutrition'
+import { useIsTrainee } from '../../db/role'
 import { PageHeader, Card, Button, Sheet, TextInput, Field, Select, Toggle, TextArea, Empty, Ring, confirmAsk, cx } from '../../components/ui'
 
 export default function Supplements() {
   const { t, lang } = useT()
+  const trainee = useIsTrainee()
   const [date, setDate] = useState(todayKey())
   const [edit, setEdit] = useState<Supplement | null>(null)
   const supps = useLiveQuery(() => db.supplements.orderBy('order').toArray(), []) ?? []
@@ -22,7 +24,7 @@ export default function Supplements() {
   const toggle = (id: string) => patchDay(date, (d) => ({ supplementsTaken: d.supplementsTaken?.includes(id) ? d.supplementsTaken.filter((x) => x !== id) : [...(d.supplementsTaken ?? []), id] }))
   return (
     <div>
-      <PageHeader title={t('תוספים', 'Supplements')} sub={t('תיעוד ותזכורת בלבד — לא המלצה על מינונים', 'Tracking only — no dosing advice')} action={<Button size="sm" onClick={() => setEdit({ id: uid(), name: '', slot: 'morning', active: true, order: supps.length })}>+</Button>} />
+      <PageHeader title={t('תוספים', 'Supplements')} sub={t('תיעוד ותזכורת בלבד — לא המלצה על מינונים', 'Tracking only — no dosing advice')} action={trainee ? undefined : <Button size="sm" onClick={() => setEdit({ id: uid(), name: '', slot: 'morning', active: true, order: supps.length })}>+</Button>} />
       <div className="px-4 space-y-3">
         <div className="flex items-center justify-between">
           <Button size="sm" variant="ghost" onClick={() => setDate(addDays(date, -1))}>{lang === 'he' ? '→' : '←'}</Button>
@@ -46,7 +48,7 @@ export default function Supplements() {
               {list.map((s) => { const taken = day?.supplementsTaken?.includes(s.id); return (
                 <div key={s.id} className="flex items-center gap-3 py-2 border-b border-line last:border-0">
                   <button onClick={() => toggle(s.id)} className={cx('size-8 rounded-lg border grid place-items-center shrink-0', taken ? 'bg-venom border-venom' : 'border-line')} aria-label="taken">{taken && '✓'}</button>
-                  <button className="flex-1 text-start" onClick={() => setEdit(structuredClone(s))}>
+                  <button className="flex-1 text-start" onClick={() => (trainee ? toggle(s.id) : setEdit(structuredClone(s)))}>
                     <div className={cx(taken && 'text-mute line-through')}>{s.name}</div>
                     <div className="text-xs text-mute">{[s.amount, s.time, s.frequency].filter(Boolean).join(' · ')}</div>
                   </button>
@@ -54,7 +56,7 @@ export default function Supplements() {
             </Card>
           )
         })}
-        {supps.some((s) => !s.active) && <Card title={t('לא פעילים', 'Inactive')}>{supps.filter((s) => !s.active).map((s) => <button key={s.id} className="block py-1.5 text-mute" onClick={() => setEdit(structuredClone(s))}>{s.name}</button>)}</Card>}
+        {!trainee && supps.some((s) => !s.active) && <Card title={t('לא פעילים', 'Inactive')}>{supps.filter((s) => !s.active).map((s) => <button key={s.id} className="block py-1.5 text-mute" onClick={() => setEdit(structuredClone(s))}>{s.name}</button>)}</Card>}
       </div>
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={t('תוסף', 'Supplement')}>
         {edit && <div className="space-y-3">

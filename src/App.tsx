@@ -11,6 +11,11 @@ import { TimerWatcher, MiniRestTimer } from './features/timers/TimerWidgets'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { Background } from './components/Background'
 import Home from './features/home/Home'
+import { useIsTrainee } from './db/role'
+
+function CoachOnly({ children, to }: { children: React.ReactNode; to: string }) {
+  return useIsTrainee() ? <Navigate to={to} replace /> : <>{children}</>
+}
 
 const Train = lazy(() => import('./features/training/Train'))
 const ProgramEditor = lazy(() => import('./features/training/ProgramEditor'))
@@ -72,12 +77,12 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/train" element={<Train />} />
-                <Route path="/train/program/:id" element={<ProgramEditor />} />
+                <Route path="/train/program/:id" element={<CoachOnly to="/train"><ProgramEditor /></CoachOnly>} />
                 <Route path="/train/live" element={<LiveWorkout />} />
                 <Route path="/train/exercise/:key" element={<ExerciseProgress />} />
                 <Route path="/train/session/:id" element={<SessionView />} />
                 <Route path="/fuel" element={<Fuel />} />
-                <Route path="/fuel/menu/:id" element={<MenuEditor />} />
+                <Route path="/fuel/menu/:id" element={<CoachOnly to="/fuel"><MenuEditor /></CoachOnly>} />
                 <Route path="/body" element={<Body />} />
                 <Route path="/evolve" element={<Navigate to="/body" replace />} />
                 <Route path="/supplements" element={<Supplements />} />
@@ -92,7 +97,7 @@ export default function App() {
                 <Route path="/more/checkin" element={<CheckInPage />} />
                 <Route path="/more/pro" element={<RoadToPro />} />
                 <Route path="/more/calendar" element={<Navigate to="/schedule" replace />} />
-                <Route path="/more/import" element={<ImportPage />} />
+                <Route path="/more/import" element={<CoachOnly to="/profile"><ImportPage /></CoachOnly>} />
                 <Route path="/more/backup" element={<BackupPage />} />
                 <Route path="/more/settings" element={<SettingsPage />} />
                 <Route path="/more/tasks" element={<TasksPage />} />

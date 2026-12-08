@@ -1,0 +1,37 @@
+// Coach vs trainee versions, with fictional demo data (throwaway browser).
+import { chromium } from 'playwright-core'
+const URL = process.env.URL || 'http://localhost:4173/', out = '/tmp/show5'
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] })
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage()
+const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()))
+const shot = (n) => p.screenshot({ path: `${out}/${n}.png` })
+const go = async (h, w = 800) => { await p.goto(URL + '#' + h); await p.waitForTimeout(w) }
+await p.goto(URL); await p.evaluate(() => sessionStorage.setItem('venom.splash', '1'))
+await go('/more/backup', 500)
+await p.locator('input[type=file]').first().setInputFiles('/tmp/show4/demo.json'); await p.waitForTimeout(400)
+await p.getByRole('button', { name: /מזג/ }).click(); await p.waitForTimeout(800)
+await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('venom3'); r.onsuccess = () => { const tx = r.result.transaction('settings', 'readwrite'); const st = tx.objectStore('settings'); const g = st.get('app'); g.onsuccess = () => { const s = g.result; s.heightCm = 176; s.birthYear = 2003; s.goals = { ...s.goals, steps: 10000 }; s.profile = { ...s.profile, name: 'Demo Athlete', goal: 'Classic Physique' }; st.put(s) }; tx.oncomplete = res } }))
+await go('/'); await shot('c1-home')
+await go('/train'); await shot('c2-train')
+await go('/fuel'); await shot('c3-fuel')
+await go('/supplements'); await shot('c4-supps')
+await go('/profile'); await p.getByText('מעבר לגרסת מתאמן').first().scrollIntoViewIfNeeded(); await shot('c5-profile')
+// switch to trainee
+await p.getByRole('button', { name: 'מעבר לגרסת מתאמן' }).click(); await p.waitForTimeout(300)
+const pins = p.locator('[role=dialog] input[type=password]')
+await pins.nth(0).fill('1234'); await pins.nth(1).fill('1234'); await shot('t0-switch')
+await p.getByRole('button', { name: /אישור — עבור לגרסת מתאמן/ }).click(); await p.waitForTimeout(900)
+await go('/'); await shot('t1-home')
+await go('/train'); await shot('t2-train')
+await go('/fuel'); await shot('t3-fuel')
+await go('/supplements'); await shot('t4-supps')
+await go('/train/program/p1'); const redirected = await p.evaluate(() => location.hash)
+await go('/profile'); await p.getByRole('button', { name: /כניסת מאמן/ }).scrollIntoViewIfNeeded(); await shot('t5-profile')
+// wrong then right code
+await p.getByRole('button', { name: /כניסת מאמן/ }).click(); await p.waitForTimeout(300)
+await p.locator('[role=dialog] input[type=password]').fill('9999'); await p.getByRole('button', { name: 'כניסה', exact: true }).click(); await p.waitForTimeout(400)
+const wrong = await p.getByText('קוד שגוי').count(); await shot('t6-wrong-code')
+await p.locator('[role=dialog] input[type=password]').fill('1234'); await p.getByRole('button', { name: 'כניסה', exact: true }).click(); await p.waitForTimeout(600)
+await go('/train'); const editBack = await p.getByRole('button', { name: /עריכה/ }).count()
+console.log(JSON.stringify({ redirected, wrong, editBack, errs }))
+await b.close()
