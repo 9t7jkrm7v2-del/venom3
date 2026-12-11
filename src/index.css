@@ -27,6 +27,10 @@
 html, body, #root { height: 100%; }
 /* Same frame on every page: the scrollbar space is always reserved (desktop), nothing can widen the page
    sideways (iPhone shrinks the whole page when something overflows), and text never auto-resizes. */
+/* iPhone home-screen app with a see-through status bar: when a page is shorter than the screen, iOS measures
+   the screen without the status bar and the bottom dock jumps up. Making every page at least one status bar
+   taller than the screen keeps the dock in the same place on short and long pages. */
+html { min-height: calc(100% + env(safe-area-inset-top)); }
 html { overflow-x: hidden; overflow-y: scroll; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 #root { overflow-x: hidden; overflow-x: clip; }
 body {
