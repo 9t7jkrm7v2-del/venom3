@@ -25,6 +25,10 @@
 @keyframes drift { 0% { transform: translate(0,0) scale(1) } 50% { transform: translate(3%, -2%) scale(1.06) } 100% { transform: translate(0,0) scale(1) } }
 
 html, body, #root { height: 100%; }
+/* Same frame on every page: the scrollbar space is always reserved (desktop), nothing can widen the page
+   sideways (iPhone shrinks the whole page when something overflows), and text never auto-resizes. */
+html { overflow-x: hidden; overflow-y: scroll; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#root { overflow-x: hidden; overflow-x: clip; }
 body {
   margin: 0;
   background: var(--color-void);
@@ -81,6 +85,7 @@ select.field { appearance: none; }
 @keyframes gateMarquee { to { transform: translateX(-50%) } }
 @keyframes gateFlicker { 0%,92%,100% { opacity: 1 } 93% { opacity: .55 } 95% { opacity: 1 } 97% { opacity: .7 } }
 @keyframes gateIn { from { opacity: 0; transform: translateY(24px) skewY(4deg); filter: blur(8px) } to { opacity: 1; transform: none; filter: none } }
+.gate { overflow-x: hidden; overflow-x: clip; }
 .gate-orb {
   position: absolute; width: 140vw; height: 140vw; max-width: 900px; max-height: 900px; left: 50%; top: -32vw;
   margin-left: max(-70vw, -450px); border-radius: 50%; filter: blur(70px); opacity: .5; pointer-events: none; z-index: 0;

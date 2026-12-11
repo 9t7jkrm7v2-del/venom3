@@ -39,6 +39,13 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const TasksPage = lazy(() => import('./features/more/TasksPage'))
 const Analytics = lazy(() => import('./features/evolve/Analytics'))
 
+/** Every page opens at the top (otherwise the scroll position of the previous page carries over). */
+function ScrollTop() {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  return null
+}
+
 function ActiveWorkoutBanner() {
   const { t } = useT()
   const loc = useLocation(); const nav = useNavigate()
@@ -70,6 +77,7 @@ export default function App() {
     <LangCtx.Provider value={s.lang}>
       <HashRouter>
         <div className="symbiote-bg min-h-full" dir={s.lang === 'he' ? 'rtl' : 'ltr'}>
+          <ScrollTop />
           <Background />
           <TopBar />
           <main className="relative z-10 max-w-3xl mx-auto pb-safe">
