@@ -1,0 +1,7 @@
+-- Minimal stand-in for Supabase's auth schema so the migration and RLS can be tested on plain Postgres.
+create role anon nologin; create role authenticated nologin;
+create schema auth;
+create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_user_meta_data jsonb default '{}');
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal', coalesce(nullif(current_setting('request.jwt.claim.aal', true), ''), 'aal1')) $$;
+grant usage on schema auth to anon, authenticated; grant usage on schema public to anon, authenticated;

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Spins up a throwaway local Postgres 16, applies the migration on a Supabase-like stub, runs the RLS checks.
+set -euo pipefail
+BIN=/usr/lib/postgresql/16/bin
+HERE=$(cd "$(dirname "$0")" && pwd)
+D=$(mktemp -d)
+chmod 777 "$D"
+RUN() { if [ "$(id -u)" = 0 ]; then su postgres -s /bin/bash -c "$1"; else bash -c "$1"; fi; }
+RUN "$BIN/initdb -D $D/data -U postgres" >/dev/null
+RUN "$BIN/pg_ctl -D $D/data -o '-k $D -p 55432 -c listen_addresses=' -l $D/log start -w" >/dev/null
+trap 'RUN "$BIN/pg_ctl -D $D/data stop -m immediate" >/dev/null 2>&1; rm -rf "$D"' EXIT
+P="psql -h $D -p 55432 -U postgres -v ON_ERROR_STOP=1 -q"
+$P -c 'create database t'
+$P -d t -f "$HERE/stub_supabase.sql"
+$P -d t -f "$HERE/../migrations/0001_coach_trainees.sql"
+$P -d t -f "$HERE/rls_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"

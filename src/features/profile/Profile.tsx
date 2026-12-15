@@ -1,3 +1,4 @@
+import { AccountCard } from '../../cloud/AccountCard'
 import { useIsTrainee } from '../../db/role'
 import { RoleCard } from '../../components/RoleCard'
 import { useRef, useState } from 'react'
@@ -64,6 +65,7 @@ export default function Profile() {
   }
 
   const tools: [string, string, string, string][] = [
+    ...(s.cloud?.role === 'coach' ? [['/coach', 'clipboard', t('המתאמנים שלי', 'My trainees'), t('מעקב ושליחת תוכניות', 'Track & send plans')] as [string, string, string, string]] : []),
     ['/more/checkin', 'clipboard', 'Coach Check-in', t('צ׳ק אין שבועי למאמן', 'Weekly check-in')],
     ['/more/pro', 'trophy', 'Road to Pro', t('תחרויות ושלבים', 'Competitions & phases')],
     ['/evolve/analytics', 'chart', 'Analytics', t('גרפים ודוחות', 'Charts & reports')],
@@ -99,7 +101,8 @@ export default function Profile() {
         <div className="col-span-3 text-xs text-mute">{t('תאריך התחלה', 'Start date')}: <span className="text-silver">{s.profile.startDate ? formatKey(s.profile.startDate, lang, { day: 'numeric', month: 'short', year: 'numeric' }) : weights[0] ? formatKey(weights[0].date, lang, { day: 'numeric', month: 'short', year: 'numeric' }) + ` (${t('שקילה ראשונה', 'first weigh-in')})` : '—'}</span></div>
       </section>
 
-      <RoleCard />
+      <AccountCard />
+      {!s.cloud?.coachId && <RoleCard />}
 
       <section className="card p-4">
         <div className="flex gap-2 mb-3">
