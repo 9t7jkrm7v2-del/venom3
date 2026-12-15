@@ -37,8 +37,16 @@ export async function activeProgram(date = todayKey()): Promise<Program | undefi
     .filter((p) => !p.archived && (!p.startDate || p.startDate <= date) && (!p.endDate || p.endDate >= date))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0]
 }
+export function rotationIndex(p: Program, date: string): number | undefined {
+  const r = p.rotation
+  if (!r?.order.length) return undefined
+  const n = r.order.length
+  return ((diffDays(date, r.anchor) % n) + n) % n
+}
 export function dayFor(p: Program | undefined, date: string): ProgramDay | undefined {
   if (!p) return undefined
+  const ri = rotationIndex(p, date)
+  if (ri !== undefined) return p.days.find((d) => d.id === p.rotation!.order[ri])
   const id = p.weekMap[weekdayOfKey(date)]
   return p.days.find((d) => d.id === id)
 }

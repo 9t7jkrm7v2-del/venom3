@@ -53,6 +53,8 @@ export interface Program {
   days: ProgramDay[]
   /** weekday (0=Sunday..6=Saturday) -> day id */
   weekMap: Record<number, ID | undefined>
+  /** rotating cycle (e.g. 8 days) instead of a fixed week: order[0] falls on `anchor`, then one per calendar day */
+  rotation?: { anchor: DateKey; order: ID[] }
   deloadWeeks?: number[] // 1-based week numbers since startDate
   deloadNote?: string
   archived?: boolean

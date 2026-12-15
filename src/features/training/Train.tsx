@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
-import { newProgram, newDay, saveProgram, cloneProgram, startWorkout, activeProgram, dayFor } from '../../db/training'
-import { todayKey, fmtDuration, shortDate } from '../../lib/dates'
+import { newProgram, newDay, saveProgram, cloneProgram, startWorkout, activeProgram, dayFor, rotationIndex } from '../../db/training'
+import { todayKey, fmtDuration, shortDate, addDays } from '../../lib/dates'
 import { useT, WEEKDAYS_HE, WEEKDAYS_EN } from '../../lib/i18n'
 import { PageHeader, Card, Button, Sheet, TextInput, Field, Empty, confirmAsk, toast, Chip, cx } from '../../components/ui'
 import { Icon } from '../../components/Icons'
@@ -19,6 +19,7 @@ export default function Train() {
   const [tab, setTab] = useState<'days' | 'programs' | 'library' | 'history' | 'exercises'>('days')
   const [openDay, setOpenDay] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
+  const [rotOpen, setRotOpen] = useState(false)
   const [name, setName] = useState('')
   const [trainN, setTrainN] = useState(5)
   const [restN, setRestN] = useState(2)
@@ -32,7 +33,8 @@ export default function Train() {
   const todayDay = dayFor(current, todayKey())
   useEffect(() => { if (todayDay && openDay === null) setOpenDay(todayDay.id) }, [todayDay?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const wdn = lang === 'he' ? WEEKDAYS_HE : WEEKDAYS_EN
-  const weekdaysOf = (dayId: string) => Object.entries(current?.weekMap ?? {}).filter(([, v]) => v === dayId).map(([k]) => wdn[+k]).join(', ')
+  const rIdx = current ? rotationIndex(current, todayKey()) : undefined
+  const weekdaysOf = (dayId: string) => current?.rotation ? current.rotation.order.map((id, i) => (id === dayId ? `${t('יום', 'Day')} ${i + 1}` : '')).filter(Boolean).join(', ') : Object.entries(current?.weekMap ?? {}).filter(([, v]) => v === dayId).map(([k]) => wdn[+k]).join(', ')
 
   return (
     <div>
@@ -40,6 +42,12 @@ export default function Train() {
         action={current && !trainee ? <Button size="sm" variant="soft" onClick={() => nav(`/train/program/${current.id}`)}><Icon name="edit" className="size-4 inline" /> {t('עריכה', 'Edit')}</Button> : undefined} />
       <div className="px-4 space-y-3">
         {tab === 'days' && (<>
+          {current?.rotation && rIdx !== undefined && (
+            <button onClick={() => !trainee && setRotOpen(true)} className="w-full card p-3 flex items-center justify-between text-start">
+              <span className="text-sm">🔁 {t('סבב של', 'Rotation of')} {current.rotation.order.length} {t('ימים', 'days')} · {t('היום', 'Today')}: <b>{t('יום', 'Day')} {rIdx + 1}</b> — {current.days.find((d) => d.id === current.rotation!.order[rIdx])?.name}</span>
+              {!trainee && <span className="text-xs text-neon">{t('שנה', 'Change')}</span>}
+            </button>
+          )}
           {!current && (trainee ? <Empty>{t('המאמן עוד לא הגדיר לך תוכנית אימון.', 'Your coach has not set a plan yet.')}</Empty> : <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין תוכנית פעילה. צור תוכנית חדשה או ייבא מהפרופיל ← ייבוא.', 'No active plan. Create one or import from Profile → Import.')}</Empty>)}
           {current?.days.filter((d) => !d.isRest).map((d) => {
             const open = openDay === d.id
@@ -146,6 +154,15 @@ export default function Train() {
         )}
       </div>
 
+      <Sheet open={rotOpen} onClose={() => setRotOpen(false)} title={t('איזה יום בסבב היום?', 'Which rotation day is today?')}>
+        <div className="space-y-2">
+          {current?.rotation?.order.map((id, i) => { const d = current.days.find((x) => x.id === id); return (
+            <button key={i} className={cx('w-full p-3 rounded-2xl text-start flex justify-between', i === rIdx ? 'bg-venom/25 border border-venom' : 'bg-surface-2')}
+              onClick={async () => { await saveProgram({ ...current, rotation: { ...current.rotation!, anchor: addDays(todayKey(), -i) } }); setRotOpen(false); toast(t('עודכן', 'Updated')) }}>
+              <span>{t('יום', 'Day')} {i + 1}</span><span className="font-bold">{d?.name ?? '—'}</span>
+            </button>) })}
+        </div>
+      </Sheet>
       <Sheet open={newOpen} onClose={() => setNewOpen(false)} title={t('בניית תוכנית', 'Build a plan')}>
         <div className="space-y-4">
           <Field label={t('שם התוכנית', 'Plan name')}><TextInput value={name} onChange={setName} placeholder={t('למשל: מסה — שלב 1', 'e.g. Mass — phase 1')} autoFocus /></Field>
