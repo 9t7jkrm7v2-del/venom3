@@ -342,6 +342,8 @@ export interface Settings {
   seeds?: { foods?: number; exercises?: number }
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */
   role?: 'coach' | 'trainee'
+  /** cloud account (Supabase) — set after sign-in */
+  cloud?: { userId: string; email?: string; name?: string; role: 'coach' | 'trainee'; coachId?: string; coachName?: string; lastPull?: string; lastPush?: number }
   /** hashed coach code needed to leave trainee mode */
   coachCode?: string
   profile: { name?: string; avatarPhotoId?: string; goal?: string; startWeightKg?: number; targetWeightKg?: number; startDate?: DateKey }

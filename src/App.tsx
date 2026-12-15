@@ -12,6 +12,7 @@ import { UpdatePrompt } from './components/UpdatePrompt'
 import { Background } from './components/Background'
 import Home from './features/home/Home'
 import { useIsTrainee } from './db/role'
+import { useCloudSync } from './cloud/useCloud'
 
 function CoachOnly({ children, to }: { children: React.ReactNode; to: string }) {
   return useIsTrainee() ? <Navigate to={to} replace /> : <>{children}</>
@@ -38,6 +39,8 @@ const BackupPage = lazy(() => import('./features/io/BackupPage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const TasksPage = lazy(() => import('./features/more/TasksPage'))
 const Analytics = lazy(() => import('./features/evolve/Analytics'))
+const CoachPage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.CoachPage })))
+const TraineePage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.TraineePage })))
 
 /** Every page opens at the top (otherwise the scroll position of the previous page carries over). */
 function ScrollTop() {
@@ -61,6 +64,7 @@ function ActiveWorkoutBanner() {
 
 export default function App() {
   const s = useSettings()
+  useCloudSync()
   const [splash, setSplash] = useState(() => {
     const fresh = !sessionStorage.getItem('venom.splash')
     // A fresh launch always opens on the cover page (iOS may restore the last screen otherwise).
@@ -109,6 +113,8 @@ export default function App() {
                 <Route path="/more/backup" element={<BackupPage />} />
                 <Route path="/more/settings" element={<SettingsPage />} />
                 <Route path="/more/tasks" element={<TasksPage />} />
+                <Route path="/coach" element={<CoachOnly to="/"><CoachPage /></CoachOnly>} />
+                <Route path="/coach/:id" element={<CoachOnly to="/"><TraineePage /></CoachOnly>} />
                 <Route path="*" element={<Home />} />
               </Routes>
             </Suspense>

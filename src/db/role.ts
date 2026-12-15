@@ -56,6 +56,19 @@ export async function lockAsTrainee(code: string) {
   await saveSettings({ role: 'trainee', coachCode: await hashCode(code) })
   role = 'trainee'
 }
+/** run writes to the coach-only tables on behalf of the sync (coach content arriving from the server) */
+export async function withBypass<T>(fn: () => Promise<T>): Promise<T> {
+  bypass++
+  try { return await fn() } finally { bypass-- }
+}
+/** cloud account decides the role: a trainee linked to a coach is locked without a local code;
+ *  the lock is lifted only when the server says the trainee is no longer linked. */
+export async function setRoleFromCloud(linkedTrainee: boolean) {
+  const s = await getSettings()
+  if (linkedTrainee && s.role !== 'trainee') { await withBypass(() => saveSettings({ role: 'trainee', coachCode: undefined })); role = 'trainee' }
+  if (!linkedTrainee && s.role === 'trainee' && !s.coachCode) { await withBypass(() => saveSettings({ role: 'coach' })); role = 'coach' }
+}
+
 /** trainee → coach: only with the right code */
 export async function unlockCoach(code: string): Promise<boolean> {
   const s = await getSettings()

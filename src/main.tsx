@@ -5,9 +5,11 @@ import App from './App'
 import { requestPersistence } from './db/db'
 import { seedLibraries } from './lib/seed'
 import { installRoleGuards, loadRole } from './db/role'
+import { installSyncHooks } from './cloud/sync'
 
 void requestPersistence()
 installRoleGuards()
+installSyncHooks()
 
 void loadRole().finally(() => {
   void seedLibraries().catch((e) => console.error('seed failed', e))

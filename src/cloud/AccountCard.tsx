@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useT } from '../lib/i18n'
+import { useSettings, saveSettings } from '../db/settings'
+import { setRoleFromCloud } from '../db/role'
+import { Button, Field, TextInput, toast, cx } from '../components/ui'
+import { Icon } from '../components/Icons'
+import { cloud } from './client'
+import { cloudConfigured } from './config'
+import { startCloud } from './useCloud'
+import { syncNow, setTracking, outboxSize } from './sync'
+
+/** Two-step sign-in (authenticator app). Required by the server for coach access. */
+function MfaBox({ onDone }: { onDone: () => void }) {
+  const { t } = useT()
+  const [st, setSt] = useState<{ level?: string; next?: string; factorId?: string; qr?: string; secret?: string } | null>(null)
+  const [code, setCode] = useState(''); const [err, setErr] = useState('')
+  useEffect(() => { void (async () => {
+    const sb = await cloud()
+    const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
+    const { data: f } = await sb.auth.mfa.listFactors()
+    setSt({ level: a?.currentLevel ?? undefined, next: a?.nextLevel ?? undefined, factorId: f?.totp?.[0]?.id })
+  })() }, [])
+  if (!st || st.level === 'aal2') return null
+  const verify = async () => {
+    setErr('')
+    const sb = await cloud()
+    const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: st.factorId!, code })
+    if (error) { setErr(t('קוד שגוי', 'Wrong code')); return }
+    setCode(''); setSt({ ...st, level: 'aal2' }); toast(t('אומת ✓', 'Verified ✓')); onDone()
+  }
+  return (
+    <div className="rounded-2xl border border-warn/40 bg-warn/5 p-3 space-y-2">
+      <div className="text-sm font-semibold">🔐 {t('אימות דו-שלבי', 'Two-step verification')}</div>
+      {!st.factorId && !st.qr && (<>
+        <p className="text-xs text-silver">{t('חשבון מאמן רואה את כל המתאמנים, אז השרת דורש קוד מאפליקציית אימות (Google Authenticator / אפליקציית הסיסמאות של אייפון) בכל כניסה.', 'A coach account sees all trainees, so the server requires a code from an authenticator app.')}</p>
+        <Button size="sm" onClick={async () => {
+          const sb = await cloud()
+          const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'VENOM 3.0' })
+          if (error) { setErr(error.message); return }
+          setSt({ ...st, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret })
+        }}>{t('הפעלה', 'Set up')}</Button>
+      </>)}
+      {st.qr && (<div className="text-center space-y-2">
+        <p className="text-xs text-silver">{t('סרוק באפליקציית האימות, או הדבק את הקוד הסודי שם:', 'Scan in your authenticator app, or paste the secret:')}</p>
+        <img src={st.qr} alt="QR" className="mx-auto size-40 bg-white rounded-xl p-2" />
+        <div className="text-[11px] ltr break-all select-all text-mute">{st.secret}</div>
+      </div>)}
+      {st.factorId && (<>
+        <input className="field num ltr text-center text-2xl tracking-[.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" />
+        <Button className="w-full" disabled={code.length !== 6} onClick={verify}>{t('אימות', 'Verify')}</Button>
+      </>)}
+      {err && <div className="text-xs text-bad">{err}</div>}
+    </div>
+  )
+}
+
+/** Account + sync (Profile). Hidden until a Supabase project is configured. */
+export function AccountCard() {
+  const { t } = useT()
+  const s = useSettings()
+  const nav = useNavigate()
+  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  if (!cloudConfigured()) return null
+  const c = s.cloud
+  const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f() } catch (e) { setMsg((e as Error).message) } setBusy(false) }
+
+  if (!c) return (
+    <section className="card p-4 space-y-3">
+      <div className="flex items-center gap-2"><Icon name="user" className="size-5 text-neon" /><b>{t('חשבון וסנכרון', 'Account & sync')}</b></div>
+      <p className="text-xs text-mute">{t('מתחברים כדי לקבל תוכנית מהמאמן ולשלוח לו את האימונים, האוכל, המשקל והצ׳ק אין. תמונות גוף נשארות רק בטלפון.', 'Sign in to get your plan from your coach and share workouts, food, weight and check-ins. Body photos stay on the phone.')}</p>
+      <div className="flex gap-2">{(['in', 'up'] as const).map((m) => <button key={m} onClick={() => setMode(m)} className={cx('flex-1 py-2 rounded-xl text-sm font-semibold', mode === m ? 'bg-venom text-white' : 'bg-surface-2 text-mute')}>{m === 'in' ? t('כניסה', 'Sign in') : t('הרשמה', 'Sign up')}</button>)}</div>
+      {mode === 'up' && <Field label={t('שם', 'Name')}><TextInput value={name} onChange={setName} /></Field>}
+      <Field label={t('אימייל', 'Email')}><input className="field ltr" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} /></Field>
+      <Field label={t('סיסמה (לפחות 10 תווים)', 'Password (10+ chars)')}><input className="field ltr" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+      {msg && <div className="text-sm text-warn">{msg}</div>}
+      <Button size="lg" className="w-full" disabled={busy || !email || pw.length < (mode === 'up' ? 10 : 1)} onClick={() => run(async () => {
+        const sb = await cloud()
+        if (mode === 'up') {
+          const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { display_name: name.trim() || undefined } } })
+          if (error) throw error
+          if (!data.session) { setMsg(t('נשלח אליך מייל אימות. אחרי האישור חזור לכאן והתחבר.', 'Check your email to confirm, then sign in here.')); return }
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password: pw })
+          if (error) throw error
+        }
+        setPw(''); await startCloud(true); toast(t('מחובר ✓', 'Signed in ✓'))
+      })}>{mode === 'in' ? t('כניסה', 'Sign in') : t('יצירת חשבון', 'Create account')}</Button>
+    </section>
+  )
+
+  return (
+    <section className="card p-4 space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="size-11 rounded-2xl grid place-items-center bg-venom/20 text-neon"><Icon name="user" className="size-6" /></span>
+        <div className="flex-1 min-w-0">
+          <div className="font-bold truncate">{c.name || c.email}</div>
+          <div className="text-xs text-silver">{c.role === 'coach' ? t('חשבון מאמן', 'Coach account') : c.coachId ? `${t('מתאמן אצל', 'Coached by')} ${c.coachName ?? t('המאמן', 'your coach')}` : t('מתאמן — עוד לא מחובר למאמן', 'Trainee — not linked to a coach yet')}</div>
+          <div className="text-[11px] text-mute num">{c.lastPush ? `${t('סונכרן', 'Synced')} ${new Date(c.lastPush).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : t('עוד לא סונכרן', 'Not synced yet')}{outboxSize() ? ` · ${outboxSize()} ${t('ממתינים', 'pending')}` : ''}</div>
+        </div>
+      </div>
+      {c.role === 'coach' && <MfaBox onDone={() => void cloud().then((sb) => syncNow(sb)).catch(() => {})} />}
+      {c.role === 'trainee' && !c.coachId && (<div className="space-y-2">
+        <Field label={t('קוד הזמנה מהמאמן', 'Invite code from your coach')}><input className="field ltr text-center tracking-widest uppercase" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^0-9A-F]/g, ''))} maxLength={10} /></Field>
+        <Button className="w-full" disabled={busy || code.length < 6} onClick={() => run(async () => {
+          const sb = await cloud(); const { error } = await sb.rpc('redeem_invite', { invite_code: code }); if (error) throw new Error(t('קוד לא תקין או שכבר נוצל', 'Invalid or used code'))
+          setCode(''); await syncNow(sb); toast(t('מחובר למאמן ✓', 'Linked to coach ✓'))
+        })}>{t('התחבר למאמן', 'Link to coach')}</Button>
+      </div>)}
+      {msg && <div className="text-sm text-warn">{msg}</div>}
+      <div className="grid grid-cols-2 gap-2">
+        {c.role === 'coach' ? <Button onClick={() => nav('/coach')}>{t('המתאמנים שלי', 'My trainees')}</Button>
+          : <Button variant="soft" disabled={busy} onClick={() => run(async () => { const r = await syncNow(await cloud()); toast(`${t('סונכרן', 'Synced')} ${r}`) })}>{t('סנכרן עכשיו', 'Sync now')}</Button>}
+        <Button variant="outline" disabled={busy} onClick={() => run(async () => {
+          const sb = await cloud(); try { await syncNow(sb) } catch { /* sign out anyway */ }
+          await sb.auth.signOut(); setTracking(false); await saveSettings({ cloud: undefined }); await setRoleFromCloud(false); toast(t('התנתקת', 'Signed out'))
+        })}>{t('התנתקות', 'Sign out')}</Button>
+      </div>
+    </section>
+  )
+}

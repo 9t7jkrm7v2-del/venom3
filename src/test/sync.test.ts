@@ -1,0 +1,67 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { db } from '../db/db'
+import { installRoleGuards, lockAsTrainee, unlockCoach, currentRole } from '../db/role'
+import { saveSettings } from '../db/settings'
+import { installSyncHooks, setTracking, pushOutbox, pullCoachContent, outboxSize, enqueueAll } from '../cloud/sync'
+
+// tiny stand-in for the parts of supabase-js the sync uses
+function fake(rows: Record<string, unknown>[] = []) {
+  const upserts: { table: string; payload: Record<string, unknown>[] }[] = []
+  const chain = () => {
+    const q: Record<string, unknown> = {}
+    for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte']) q[m] = () => q
+    q.then = (res: (v: unknown) => void) => res({ data: rows, error: null })
+    return q
+  }
+  const sb = { from: (table: string) => ({ ...chain(), upsert: async (payload: Record<string, unknown>[]) => { upserts.push({ table, payload }); return { error: null } } }) }
+  return { sb: sb as unknown as SupabaseClient, upserts }
+}
+
+beforeEach(async () => { await Promise.all(db.tables.map((t) => t.clear())); localStorage.clear(); installRoleGuards(); installSyncHooks(); await unlockCoach('x').catch(() => {}) })
+
+describe('cloud sync', () => {
+  it('queues trainee logs and pushes them as own records (no photos)', async () => {
+    setTracking(true)
+    await db.weights.add({ id: 'w1', date: '2026-12-15', kg: 85, ts: 1 })
+    await db.days.put({ date: '2026-12-15', steps: 9000 })
+    await db.photos.add({ id: 'ph', date: '2026-12-15', category: 'front', blob: new Blob(['x']) } as never)
+    await new Promise((r) => setTimeout(r, 350))
+    expect(outboxSize()).toBe(2)
+    await db.weights.delete('w1')
+    await new Promise((r) => setTimeout(r, 350))
+    const { sb, upserts } = fake()
+    expect(await pushOutbox(sb, 'u1')).toBe(2)
+    const all = upserts.flatMap((u) => u.payload)
+    expect(all.every((p) => p.trainee_id === 'u1')).toBe(true)
+    expect(all.find((p) => p.tbl === 'weights')).toMatchObject({ id: 'w1', deleted: true })
+    expect(all.find((p) => p.tbl === 'days')).toMatchObject({ id: '2026-12-15', deleted: false, data: { steps: 9000 } })
+    expect(all.some((p) => p.tbl === 'photos')).toBe(false)
+    expect(outboxSize()).toBe(0)
+    setTracking(false)
+  })
+  it('enqueueAll picks up existing rows on first sign-in', async () => {
+    setTracking(false)
+    await db.weights.bulkAdd([{ id: 'a', date: '2026-12-01', kg: 80, ts: 1 }, { id: 'b', date: '2026-12-02', kg: 81, ts: 2 }])
+    expect(outboxSize()).toBe(0)
+    await enqueueAll()
+    expect(outboxSize()).toBe(2)
+  })
+  it('coach content lands in the locked tables even in trainee mode', async () => {
+    await saveSettings({ role: 'coach' })
+    await lockAsTrainee('1234')
+    expect(currentRole()).toBe('trainee')
+    const { sb } = fake([
+      { kind: 'programs', id: 'p1', data: { name: 'Jack plan', days: [], weekMap: {}, createdAt: 1 }, deleted: false, updated_at: '2026-12-15T10:00:00Z' },
+      { kind: 'supplements', id: 's1', data: { name: 'D3', slot: 'morning', active: true, order: 0 }, deleted: false, updated_at: '2026-12-15T10:01:00Z' },
+    ])
+    const r = await pullCoachContent(sb, 'u1')
+    expect(r).toEqual({ n: 2, last: '2026-12-15T10:01:00Z' })
+    expect((await db.programs.get('p1'))).toMatchObject({ name: 'Jack plan', fromCoach: true })
+    await expect(db.programs.put({ ...(await db.programs.get('p1'))!, name: 'edited' })).rejects.toThrow(/Locked/)
+    const del = fake([{ kind: 'programs', id: 'p1', data: {}, deleted: true, updated_at: '2026-12-15T11:00:00Z' }])
+    await pullCoachContent(del.sb, 'u1', r.last)
+    expect(await db.programs.get('p1')).toBeUndefined()
+    await unlockCoach('1234')
+  })
+})
