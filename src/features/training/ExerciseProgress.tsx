@@ -7,8 +7,10 @@ import { computeRecords, countsAsWorkSet, effectiveLoad, estimate1RM, mean, setV
 import { weekStart, monthStart, shortDate } from '../../lib/dates'
 import { PageHeader, Card, Stat, Empty, Button, fmt } from '../../components/ui'
 import { TrendChart } from '../../components/Charts'
+import { useExName } from '../../lib/exName'
 
 export default function ExerciseProgress() {
+  const xn = useExName()
   const { key = '' } = useParams()
   const k = decodeURIComponent(key)
   const { t } = useT()
@@ -38,7 +40,7 @@ export default function ExerciseProgress() {
 
   return (
     <div>
-      <PageHeader title={name} sub={t('התקדמות ושיאים', 'Progress & records')} action={<Button size="sm" variant="ghost" onClick={() => nav(-1)}>‹</Button>} />
+      <PageHeader title={xn(name)} sub={t('התקדמות ושיאים', 'Progress & records')} action={<Button size="sm" variant="ghost" onClick={() => nav(-1)}>‹</Button>} />
       <div className="px-4 space-y-3">
         <Card title={t('אימון אחרון', 'Last session')}>
           <div className="text-xs text-mute mb-1">{last.date}</div>

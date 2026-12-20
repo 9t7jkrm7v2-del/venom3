@@ -12,6 +12,7 @@ import { TrendChart } from '../components/Charts'
 import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta } from '../db/types'
 import { cloud } from './client'
 import { myTrainees, createInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind } from './sync'
+import { useExName } from '../lib/exName'
 
 function useCoach() {
   const s = useSettings()
@@ -84,6 +85,7 @@ const KIND_LABEL: Record<CoachKind, [string, string]> = { programs: ['תוכני
 
 /** One trainee: what they logged + what I sent them. */
 export function TraineePage() {
+  const xn = useExName()
   const { id = '' } = useParams()
   const { t } = useT()
   const nav = useNavigate()
@@ -148,7 +150,7 @@ export function TraineePage() {
           return (
             <Card key={s.id}>
               <div className="flex justify-between"><b>{s.name}</b><span className="text-xs text-mute num">{shortDate(s.date)}</span></div>
-              {byEx.map(([n, xs]) => <div key={n} className="text-xs mt-1 flex justify-between gap-2"><span className="ltr truncate">{n}</span><span className="num text-silver ltr">{xs.sort((a, b) => a.setIndex - b.setIndex).map((x) => `${fmt(x.weight)}×${x.reps ?? '—'}`).join('  ')}{xs.some((x) => x.isPR) && ' 🏆'}</span></div>)}
+              {byEx.map(([n, xs]) => <div key={n} className="text-xs mt-1 flex justify-between gap-2"><span className="truncate" dir="auto">{xn(n)}</span><span className="num text-silver ltr">{xs.sort((a, b) => a.setIndex - b.setIndex).map((x) => `${fmt(x.weight)}×${x.reps ?? '—'}`).join('  ')}{xs.some((x) => x.isPR) && ' 🏆'}</span></div>)}
               {!byEx.length && <div className="text-xs text-mute">{t('אין סטים שהושלמו', 'No completed sets')}</div>}
             </Card>)
         }) : <Empty>{t('עוד אין אימונים.', 'No workouts yet.')}</Empty>)}

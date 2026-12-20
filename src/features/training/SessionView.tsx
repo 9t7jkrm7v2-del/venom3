@@ -7,8 +7,10 @@ import { fmtDuration } from '../../lib/dates'
 import { setVolume, sum } from '../../lib/calc'
 import { PageHeader, Card, Stat, Button, Empty, confirmAsk, fmt } from '../../components/ui'
 import { discardWorkout } from '../../db/training'
+import { useExName } from '../../lib/exName'
 
 export default function SessionView() {
+  const xn = useExName()
   const { id = '' } = useParams()
   const { t } = useT()
   const nav = useNavigate()
@@ -32,7 +34,7 @@ export default function SessionView() {
           const es = sets.filter((x) => x.sessionExerciseId === e.id).sort((a, b) => a.setIndex - b.setIndex)
           return (
             <Card key={e.id}>
-              <div className="font-bold ltr text-start">{e.name}{e.skipped && <span className="text-xs text-mute"> (skipped)</span>}</div>
+              <div className="font-bold text-start" dir="auto">{xn(e.name)}{e.skipped && <span className="text-xs text-mute"> (skipped)</span>}</div>
               {es.length ? es.map((x) => (
                 <div key={x.id} className="text-sm ltr text-start text-silver num">
                   {x.setIndex + 1}. {x.skipped ? 'skipped' : `${unit.show(x.weight) ?? '—'} ${unit.label} × ${x.reps ?? '—'}${x.rir !== undefined ? ` · RIR ${x.rir}` : ''}${x.rpe !== undefined ? ` · RPE ${x.rpe}` : ''}`}{x.pain ? ' ⚠' : ''}{x.isPR ? ' 🏆' : ''}{x.notes ? ` — ${x.notes}` : ''}

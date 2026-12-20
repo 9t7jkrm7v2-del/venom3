@@ -323,6 +323,8 @@ export interface Settings {
   id: 'app'
   lang: 'he' | 'en'
   exerciseNamesEnglish: boolean
+  /** show exercise names in Hebrew (default on) */
+  exNamesHe?: boolean
   unit: 'kg' | 'lbs'
   heightCm?: number
   birthYear?: number
