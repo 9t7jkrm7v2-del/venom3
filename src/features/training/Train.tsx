@@ -11,8 +11,10 @@ import { LibraryTab } from './ExerciseLibrary'
 import type { PlanExercise } from '../../db/types'
 import { setVolume, sum } from '../../lib/calc'
 import { useIsTrainee } from '../../db/role'
+import { useExName } from '../../lib/exName'
 
 export default function Train() {
+  const xn = useExName()
   const { t, lang } = useT()
   const nav = useNavigate()
   const trainee = useIsTrainee()
@@ -68,7 +70,7 @@ export default function Train() {
                       <div key={e.id} className="flex gap-3 rounded-xl bg-surface-2/70 p-2.5">
                         <ExThumb url={e.mediaUrl} n={i + 1} />
                         <div className="min-w-0 flex-1">
-                          <div className="font-semibold ltr text-start truncate">{e.name}</div>
+                          <div className="font-semibold text-start truncate" dir="auto">{xn(e.name)}</div>
                           <div className="text-xs text-silver num">{e.sets.length} × {repRange(e) ?? '—'}{e.restSec ? ` · ${e.restSec}s` : ''}</div>
                           {e.coachNotes && <div className="text-xs text-mute mt-0.5 line-clamp-2" dir="auto">📝 {e.coachNotes}</div>}
                         </div>
@@ -149,7 +151,7 @@ export default function Train() {
         {tab === 'exercises' && (
           exercises.length ? <Card>{exercises.map(([k, n]) => (
             <button key={k} onClick={() => nav(`/train/exercise/${encodeURIComponent(k)}`)} className="w-full flex justify-between py-2.5 border-b border-line last:border-0 text-start">
-              <span className="ltr">{n}</span><span className="text-mute">›</span>
+              <span dir="auto">{xn(n)}</span><span className="text-mute">›</span>
             </button>))}</Card> : <Empty>{t('שיאים וגרפים יופיעו אחרי האימון הראשון.', 'PRs and charts appear after your first workout.')}</Empty>
         )}
       </div>

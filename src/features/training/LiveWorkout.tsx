@@ -17,11 +17,13 @@ import { RestBar } from '../timers/TimerWidgets'
 import { ExerciseForm } from './ExerciseForm'
 import { ExercisePicker } from './ExerciseLibrary'
 import { Logo } from '../../components/Splash'
+import { useExName } from '../../lib/exName'
 
 type Draft = { weight?: number; reps?: number; rir?: number; rpe?: number; notes?: string; pain?: boolean }
 const draftKey = (sid: string) => `venom.drafts.${sid}`
 
 export default function LiveWorkout() {
+  const xn = useExName()
   const { t, lang } = useT()
   const nav = useNavigate()
   const s = useSettings()
@@ -90,7 +92,7 @@ export default function LiveWorkout() {
     if (prs.length) { setPr(prs); setTimeout(() => setPr(null), 3200) }
     const restSec = plan?.restSec ?? ex.restSec ?? s.defaultRestSec
     const nextInSuperset = ex.supersetGroup && exs[idx + 1]?.supersetGroup === ex.supersetGroup
-    if (restSec > 0 && !nextInSuperset) { timers.startCountdown('rest', restSec * 1000, i + 1 < ex.sets.length ? `${ex.name} · ${t('סט', 'set')} ${i + 2}` : `${t('הבא', 'Next')}: ${exs[idx + 1]?.name ?? '—'}`) }
+    if (restSec > 0 && !nextInSuperset) { timers.startCountdown('rest', restSec * 1000, i + 1 < ex.sets.length ? `${xn(ex.name)} · ${t('סט', 'set')} ${i + 2}` : `${t('הבא', 'Next')}: ${exs[idx + 1] ? xn(exs[idx + 1].name) : '—'}`) }
     if (nextInSuperset) patch({ currentIndex: idx + 1 })
   }
   async function skip(i: number) {
@@ -134,7 +136,7 @@ export default function LiveWorkout() {
           <Card className="!p-4">
             <div className="text-xs text-mute">{t('תרגיל', 'Exercise')} {idx + 1}/{exs.length}{ex.muscle && ` · ${muscleLabel(ex.muscle, lang)}`}{ex.supersetGroup && <span className="text-neon"> · SUPERSET {ex.supersetGroup}</span>}</div>
             <div className="flex items-start gap-3 mt-1">
-              <h2 className="display text-3xl leading-tight ltr text-start break-words flex-1 min-w-0">{ex.name}</h2>
+              <div className="flex-1 min-w-0"><h2 className="display text-3xl leading-tight text-start break-words" dir="auto">{xn(ex.name)}</h2>{xn(ex.name) !== ex.name && <div className="text-xs text-mute ltr text-start mt-0.5">{ex.name}</div>}</div>
               {isImg(ex.mediaUrl) ? <a href={ex.mediaUrl} target="_blank" rel="noreferrer noopener"><img src={ex.mediaUrl} alt="" className="size-16 rounded-xl object-cover" /></a>
                 : ex.mediaUrl && <a href={ex.mediaUrl} target="_blank" rel="noreferrer noopener" className="shrink-0 text-xs px-2.5 py-1.5 rounded-lg bg-venom/20 text-neon">▶ {t('הדגמה', 'Demo')}</a>}
             </div>
@@ -236,7 +238,7 @@ export default function LiveWorkout() {
       <Sheet open={sheet === 'replace'} onClose={() => setSheet(null)} title={t('החלפת תרגיל', 'Swap exercise')}>
         {ex && <div className="space-y-2">
           <p className="text-xs text-mute">{t('ההחלפה חלה רק על האימון הזה. התוכנית של המאמן לא משתנה.', 'Applies to this workout only. The coach program is unchanged.')}</p>
-          {(ex.alternatives ?? []).map((a) => <Button key={a} variant="outline" className="w-full ltr" onClick={() => { updEx({ name: a, alternatives: [...new Set([ex.name, ...(ex.alternatives ?? []).filter((x) => x !== a)])] }); setSheet(null) }}>{a}</Button>)}
+          {(ex.alternatives ?? []).map((a) => <Button key={a} variant="outline" className="w-full" dir="auto" onClick={() => { updEx({ name: a, alternatives: [...new Set([ex.name, ...(ex.alternatives ?? []).filter((x) => x !== a)])] }); setSheet(null) }}>{xn(a)}</Button>)}
           <div className="flex gap-2"><TextInput dir="ltr" value={customReplace} onChange={setCustomReplace} placeholder={t('תרגיל אחר…', 'Other exercise…')} />
             <Button disabled={!customReplace.trim()} onClick={() => { updEx({ name: customReplace.trim(), alternatives: [...new Set([ex.name, ...(ex.alternatives ?? [])])] }); setCustomReplace(''); setSheet(null) }}>{t('החלף', 'Swap')}</Button></div>
         </div>}
@@ -247,7 +249,7 @@ export default function LiveWorkout() {
       </Sheet>
       <Sheet open={sheet === 'order'} onClose={() => setSheet(null)} title={t('סדר תרגילים', 'Reorder')}>
         <SortableList items={exs} onReorder={(next) => setExs(next, next.findIndex((x) => x.id === ex?.id))} render={(x, h, i) => (
-          <div className="flex items-center gap-2 bg-surface-2 rounded-xl p-2 mb-2">{h}<span className="num text-mute">{i + 1}</span><span className="ltr flex-1 text-start">{x.name}</span></div>
+          <div className="flex items-center gap-2 bg-surface-2 rounded-xl p-2 mb-2">{h}<span className="num text-mute">{i + 1}</span><span className="flex-1 text-start" dir="auto">{xn(x.name)}</span></div>
         )} />
       </Sheet>
       <Sheet open={sheet === 'finish'} onClose={() => setSheet(null)} title={t('סיום אימון', 'Finish workout')}>

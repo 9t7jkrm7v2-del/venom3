@@ -7,6 +7,7 @@ import { useT, MUSCLES, muscleLabel } from '../../lib/i18n'
 import { uid } from '../../lib/id'
 import { Button, Field, NumInput, TextInput, TextArea, Select, Sheet, Empty, confirmAsk, toast, cx } from '../../components/ui'
 import { Icon } from '../../components/Icons'
+import { useSettings } from '../../db/settings'
 
 export const EQUIPMENT: Record<string, { he: string; en: string }> = {
   barbell: { he: 'מוט', en: 'Barbell' }, dumbbell: { he: 'משקולות יד', en: 'Dumbbell' }, machine: { he: 'מכונה', en: 'Machine' },
@@ -56,11 +57,13 @@ function Filters({ q, setQ, muscle, setMuscle, right }: { q: string; setQ: (v: s
 
 function Row({ x, onClick, action }: { x: LibraryExercise; onClick: () => void; action?: React.ReactNode }) {
   const { lang } = useT()
+  const s = useSettings()
+  const he = lang === 'he' && s.exNamesHe !== false
   return (
     <div className="flex items-center gap-2 py-2.5 border-b border-line last:border-0">
       <button onClick={onClick} className="flex-1 min-w-0 text-start">
-        <div className="font-semibold ltr text-start truncate">{x.favorite && '⭐ '}{x.name}</div>
-        <div className="text-xs text-mute truncate">{x.nameHe && <span>{x.nameHe} · </span>}{muscleLabel(x.muscle, lang)}{x.equipment && ` · ${equipLabel(x.equipment, lang)}`}</div>
+        <div className="font-semibold text-start truncate" dir="auto">{x.favorite && '⭐ '}{he && x.nameHe ? x.nameHe : x.name}</div>
+        <div className="text-xs text-mute truncate">{x.nameHe && <span className="ltr inline-block">{he ? x.name : x.nameHe}</span>}{x.nameHe && ' · '}{muscleLabel(x.muscle, lang)}{x.equipment && ` · ${equipLabel(x.equipment, lang)}`}</div>
         <div className="text-[11px] text-silver num ltr text-start">{libSummary(x)}</div>
       </button>
       {action}

@@ -9,8 +9,10 @@ import { PageHeader, Card, Button, Sheet, TextInput, TextArea, Field, Select, Em
 import { SortableList } from '../../components/Sortable'
 import { ExerciseForm } from './ExerciseForm'
 import { ExercisePicker } from './ExerciseLibrary'
+import { useExName } from '../../lib/exName'
 
 export default function ProgramEditor() {
+  const xn = useExName()
   const { id } = useParams()
   const { t, lang } = useT()
   const nav = useNavigate()
@@ -69,7 +71,7 @@ export default function ProgramEditor() {
                   <div className={cx('flex items-center gap-1 bg-surface-2 rounded-xl p-2 mb-2', e.supersetGroup && 'border-s-4 border-neon')}>
                     {h}
                     <button className="flex-1 text-start min-w-0" onClick={() => setEditEx({ dayId: d.id, ex: e, isNew: false })}>
-                      <div className="font-semibold truncate ltr text-start">{i + 1}. {e.name}{e.supersetGroup && <span className="text-neon text-xs ms-1">SS-{e.supersetGroup}</span>}</div>
+                      <div className="font-semibold truncate text-start" dir="auto">{i + 1}. {xn(e.name)}{e.supersetGroup && <span className="text-neon text-xs ms-1">SS-{e.supersetGroup}</span>}</div>
                       <div className="text-xs text-mute truncate">
                         {muscleLabel(e.muscle, lang)} · {e.sets.map((s) => `${SET_TYPES[s.type].short}${s.reps ? ' ' + s.reps : ''}${s.weight ? ` @${unit.show(s.weight)}` : ''}`).join(' | ')}
                         {e.restSec ? ` · ${e.restSec}s` : ''}

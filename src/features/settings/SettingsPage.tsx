@@ -29,7 +29,7 @@ export default function SettingsPage() {
             <Field label={t('מנוחה ברירת מחדל (שנ׳)', 'Default rest (s)')}><NumInput value={s.defaultRestSec} onChange={(v) => saveSettings({ defaultRestSec: v ?? 120 })} decimals={false} /></Field>
             <Field label={t('שם המאמן', 'Coach name')}><TextInput value={s.coachName} onChange={(v) => saveSettings({ coachName: v || undefined })} /></Field>
           </div>
-          <Toggle checked={s.exerciseNamesEnglish} onChange={(v) => saveSettings({ exerciseNamesEnglish: v })} label={t('שמות תרגילים נשארים באנגלית', 'Keep exercise names in English')} />
+          <Toggle checked={s.exNamesHe === false} onChange={(v) => saveSettings({ exNamesHe: !v })} label={t('שמות תרגילים נשארים באנגלית', 'Keep exercise names in English')} />
           <Toggle checked={s.soundOn} onChange={(v) => saveSettings({ soundOn: v })} label={t('צליל בסיום טיימר', 'Timer sound')} />
           <Toggle checked={s.vibrateOn} onChange={(v) => saveSettings({ vibrateOn: v })} label={t('רטט (אנדרואיד בלבד — לא נתמך ב-iPhone)', 'Vibration (not supported on iPhone)')} />
         </Card>
