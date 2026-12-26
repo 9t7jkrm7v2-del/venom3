@@ -20,6 +20,14 @@ if (typeof window !== 'undefined') {
 
 const KEY = 'venom.install.skip'
 
+/** Captured at load, before the app rewrites the URL: did we arrive from an email confirmation link? */
+const AUTH_RETURN = typeof location !== 'undefined' ? (() => {
+  const all = location.hash + '&' + location.search
+  if (/error_description=|error_code=/.test(all)) return 'error' as const
+  if (/access_token=|type=signup|type=email|[?&]code=|token_hash=/.test(all)) return 'ok' as const
+  return undefined
+})() : undefined
+
 export function detectPlatform(ua = navigator.userAgent, maxTouch = navigator.maxTouchPoints || 0) {
   const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && maxTouch > 1)
   const android = /Android/i.test(ua)
@@ -41,7 +49,21 @@ export function InstallGate() {
     return sessionStorage.getItem(KEY) === '1'
   })
   const [copied, setCopied] = useState(false)
+  const [authBack, setAuthBack] = useState(AUTH_RETURN)
   useEffect(() => { const f = () => force((n) => n + 1); listeners.add(f); return () => { listeners.delete(f) } }, [])
+  if (authBack) return (
+    <div className="fixed inset-0 z-[95] bg-void/95 backdrop-blur-md grid place-items-center px-6 text-center" role="dialog" aria-label="email">
+      <div className="max-w-sm space-y-4">
+        <div className="text-6xl">{authBack === 'ok' ? '✅' : '⚠️'}</div>
+        <div className="display text-2xl text-white">{authBack === 'ok' ? t('המייל אושר', 'Email confirmed') : t('הקישור לא תקף', 'This link is not valid')}</div>
+        <p className="text-silver text-sm">{authBack === 'ok'
+          ? t('עכשיו סגור את הדפדפן, פתח את VENOM מהאייקון במסך הבית, והתחבר בפרופיל ← חשבון וסנכרון עם אותו מייל וסיסמה.', 'Now close the browser, open VENOM from your Home Screen icon and sign in under Profile → Account & sync with the same email and password.')
+          : t('ייתכן שהקישור כבר נוצל או פג תוקפו. פתח את VENOM מהאייקון ונסה להתחבר. אם המייל עוד לא אושר, הירשם שוב לקבלת מייל חדש.', 'The link may be used or expired. Open VENOM from its icon and try signing in; if the email is not confirmed yet, sign up again to get a new email.')}</p>
+        {isStandalone() && <Button className="w-full" onClick={() => setAuthBack(undefined)}>{t('המשך', 'Continue')}</Button>}
+        {!isStandalone() && <button onClick={() => setAuthBack(undefined)} className="text-xs text-mute underline underline-offset-4">{t('המשך בדפדפן', 'Continue in the browser')}</button>}
+      </div>
+    </div>
+  )
   if (hidden) return null
 
   const p = detectPlatform()

@@ -13,7 +13,7 @@ import { syncNow, setTracking, outboxSize } from './sync'
 /** Two-step sign-in (authenticator app). Required by the server for coach access. */
 function MfaBox({ onDone }: { onDone: () => void }) {
   const { t } = useT()
-  const [st, setSt] = useState<{ level?: string; next?: string; factorId?: string; qr?: string; secret?: string } | null>(null)
+  const [st, setSt] = useState<{ level?: string; next?: string; factorId?: string; qr?: string; secret?: string; uri?: string } | null>(null)
   const [code, setCode] = useState(''); const [err, setErr] = useState('')
   useEffect(() => { void (async () => {
     const sb = await cloud()
@@ -38,13 +38,15 @@ function MfaBox({ onDone }: { onDone: () => void }) {
           const sb = await cloud()
           const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'VENOM 3.0' })
           if (error) { setErr(error.message); return }
-          setSt({ ...st, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret })
+          setSt({ ...st, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri })
         }}>{t('הפעלה', 'Set up')}</Button>
       </>)}
       {st.qr && (<div className="text-center space-y-2">
-        <p className="text-xs text-silver">{t('סרוק באפליקציית האימות, או הדבק את הקוד הסודי שם:', 'Scan in your authenticator app, or paste the secret:')}</p>
+        {st.uri && <a href={st.uri} className="block w-full rounded-xl bg-venom text-white font-semibold py-2.5 text-sm">{t('הוסף לאפליקציית הסיסמאות / האימות', 'Add to Passwords / authenticator app')}</a>}
+        <p className="text-xs text-silver">{t('אם הכפתור לא פותח כלום: העתק את הקוד הסודי והדבק אותו באפליקציית האימות, או סרוק את הברקוד ממכשיר אחר.', 'If the button does nothing: copy the secret into your authenticator app, or scan the QR from another device.')}</p>
         <img src={st.qr} alt="QR" className="mx-auto size-40 bg-white rounded-xl p-2" />
-        <div className="text-[11px] ltr break-all select-all text-mute">{st.secret}</div>
+        <button onClick={() => { void navigator.clipboard?.writeText(st.secret ?? '').then(() => toast(t('הועתק', 'Copied'))) }} className="text-[11px] ltr break-all text-mute underline underline-offset-2">{st.secret}</button>
+        <p className="text-xs text-silver">{t('אחרי ההוספה, הקלד כאן את הקוד בן 6 הספרות שמופיע שם:', 'Then type the 6-digit code shown there:')}</p>
       </div>)}
       {st.factorId && (<>
         <input className="field num ltr text-center text-2xl tracking-[.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" />
