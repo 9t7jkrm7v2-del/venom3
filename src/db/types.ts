@@ -325,6 +325,8 @@ export interface Settings {
   exerciseNamesEnglish: boolean
   /** show exercise names in Hebrew (default on) */
   exNamesHe?: boolean
+  /** coach / unlinked user: also back up my own logs to the server (off until the user turns it on) */
+  cloudBackupSelf?: boolean
   unit: 'kg' | 'lbs'
   heightCm?: number
   birthYear?: number

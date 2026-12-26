@@ -108,7 +108,10 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     const { data: { user } } = await sb.auth.getUser()
     if (!user) throw new Error('not signed in')
     const info = await refreshProfile(sb, user.id, user.email)
-    const pushed = await pushOutbox(sb, user.id)
+    // Only a trainee linked to a coach shares logs by default. Anyone else (the coach, or a trainee not yet linked)
+    // uploads their own data only after turning on "backup my data" (Settings.cloudBackupSelf).
+    const mayPush = !!info.coachId || (await getSettings()).cloudBackupSelf === true
+    const pushed = mayPush ? await pushOutbox(sb, user.id) : 0
     let pulled = 0
     if (info.coachId) {
       const r = await pullCoachContent(sb, user.id, info.lastPull)

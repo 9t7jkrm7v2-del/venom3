@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
 import { installRoleGuards, lockAsTrainee, unlockCoach, currentRole } from '../db/role'
 import { saveSettings } from '../db/settings'
-import { installSyncHooks, setTracking, pushOutbox, pullCoachContent, outboxSize, enqueueAll } from '../cloud/sync'
+import { installSyncHooks, setTracking, pushOutbox, pullCoachContent, outboxSize, enqueueAll, syncNow } from '../cloud/sync'
 
 // tiny stand-in for the parts of supabase-js the sync uses
 function fake(rows: Record<string, unknown>[] = []) {
@@ -63,5 +63,42 @@ describe('cloud sync', () => {
     await pullCoachContent(del.sb, 'u1', r.last)
     expect(await db.programs.get('p1')).toBeUndefined()
     await unlockCoach('1234')
+  })
+})
+
+describe('upload consent', () => {
+  function fakeUser(profile: Record<string, unknown>) {
+    const upserts: unknown[] = []
+    const q: Record<string, unknown> = {}
+    for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte']) q[m] = () => q
+    q.single = async () => ({ data: profile, error: null })
+    q.maybeSingle = async () => ({ data: { display_name: 'Coach' }, error: null })
+    q.then = (res: (v: unknown) => void) => res({ data: [], error: null })
+    const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', email: 'a@b.c' } } }) }, from: () => ({ ...q, upsert: async (p: unknown[]) => { upserts.push(...p); return { error: null } } }) }
+    return { sb: sb as unknown as SupabaseClient, upserts }
+  }
+  it('an unlinked account uploads nothing until backup is turned on', async () => {
+    await pushOutbox(fake().sb, 'drain')
+    setTracking(true)
+    await db.weights.add({ id: 'w1', date: '2026-12-15', kg: 85, ts: 1 })
+    await new Promise((r) => setTimeout(r, 350))
+    const f = fakeUser({ id: 'u1', display_name: 'L', role: 'coach', coach_id: null })
+    await syncNow(f.sb)
+    expect(f.upserts.length).toBe(0)
+    expect(outboxSize()).toBe(1)
+    await saveSettings({ cloudBackupSelf: true })
+    await syncNow(f.sb)
+    expect(f.upserts.length).toBe(1)
+    setTracking(false)
+  })
+  it('a trainee linked to a coach shares logs', async () => {
+    await pushOutbox(fake().sb, 'drain')
+    setTracking(true)
+    await db.weights.add({ id: 'w2', date: '2026-12-15', kg: 70, ts: 1 })
+    await new Promise((r) => setTimeout(r, 350))
+    const f = fakeUser({ id: 'u1', display_name: 'T', role: 'trainee', coach_id: 'c1' })
+    await syncNow(f.sb)
+    expect(f.upserts.length).toBe(1)
+    setTracking(false)
   })
 })

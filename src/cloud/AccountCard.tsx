@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useT } from '../lib/i18n'
 import { useSettings, saveSettings } from '../db/settings'
 import { setRoleFromCloud } from '../db/role'
-import { Button, Field, TextInput, toast, cx } from '../components/ui'
+import { Button, Field, TextInput, Toggle, toast, cx } from '../components/ui'
 import { Icon } from '../components/Icons'
 import { cloud } from './client'
 import { cloudConfigured } from './config'
@@ -111,6 +111,10 @@ export function AccountCard() {
           setCode(''); await syncNow(sb); toast(t('מחובר למאמן ✓', 'Linked to coach ✓'))
         })}>{t('התחבר למאמן', 'Link to coach')}</Button>
       </div>)}
+      {!c.coachId && <div className="rounded-xl bg-surface-2 p-3 space-y-1">
+        <Toggle checked={!!s.cloudBackupSelf} onChange={(v) => void saveSettings({ cloudBackupSelf: v }).then(async () => { if (v) await syncNow(await cloud()) }).catch(() => {})} label={t('גיבוי הנתונים שלי לשרת', 'Back up my own data to the server')} />
+        <p className="text-[11px] text-mute">{t('כבוי: האימונים, האוכל, המשקל והצ׳ק אין שלך נשארים רק בטלפון. דולק: נשמר גם בשרת, רק אתה רואה אותם. תמונות גוף והתוכניות שלך לא עולות בכל מקרה.', 'Off: your workouts, food, weight and check-ins stay on this phone. On: also kept on the server, visible only to you. Body photos and your own plans are never uploaded.')}</p>
+      </div>}
       {msg && <div className="text-sm text-warn">{msg}</div>}
       <div className="grid grid-cols-2 gap-2">
         {c.role === 'coach' ? <Button onClick={() => nav('/coach')}>{t('המתאמנים שלי', 'My trainees')}</Button>
