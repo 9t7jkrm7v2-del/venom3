@@ -11,8 +11,9 @@ import { PageHeader, Card, Button, Empty, confirmAsk, toast, fmt, cx } from '../
 import { TrendChart } from '../components/Charts'
 import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta } from '../db/types'
 import { cloud } from './client'
-import { myTrainees, createInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind } from './sync'
+import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind } from './sync'
 import { useExName } from '../lib/exName'
+import { joinUrl, whatsappUrl, inviteMessage, mailtoUrl, waPhone } from './invite'
 
 function useCoach() {
   const s = useSettings()
@@ -55,16 +56,17 @@ export function CoachPage() {
     <div>
       <PageHeader title={t('המתאמנים שלי', 'My trainees')} />
       <div className="px-4 space-y-3">
+        <InviteCard coachId={me.userId} coachName={me.name} />
         <Card>
-          <Button size="lg" className="w-full" onClick={async () => { try { setCode(await createInvite(await cloud(), me.userId)) } catch (e) { toast((e as Error).message, 'err') } }}>+ {t('הזמנת מתאמן', 'Invite a trainee')}</Button>
+          <Button variant="soft" className="w-full" onClick={async () => { try { setCode(await createInvite(await cloud(), me.userId)) } catch (e) { toast((e as Error).message, 'err') } }}>🔑 {t('או: קוד הזמנה', 'Or: invite code')}</Button>
           {code && <div className="mt-3 text-center space-y-2">
             <div className="text-xs text-mute">{t('קוד הזמנה (חד-פעמי, בתוקף 14 יום)', 'Invite code (single use, 14 days)')}</div>
             <div className="display text-3xl tracking-[.3em] text-neon ltr">{code}</div>
-            <Button variant="soft" onClick={() => share(code)}>{t('שלח בוואטסאפ / העתק', 'Share / copy')}</Button>
+            <Button variant="soft" onClick={() => share(code)}>{t('שתף / העתק', 'Share / copy')}</Button>
           </div>}
         </Card>
         {err && <Card><div className="text-sm text-warn">{err}</div>{err.includes('אימות') && <Button className="w-full mt-2" onClick={() => nav('/profile')}>{t('לפרופיל', 'Go to profile')}</Button>}</Card>}
-        {list === null ? <div className="text-center text-mute py-6">…</div> : !list.length ? <Empty>{t('עוד אין מתאמנים. צור קוד הזמנה ושלח למתאמן.', 'No trainees yet. Create an invite code.')}</Empty>
+        {list === null ? <div className="text-center text-mute py-6">…</div> : !list.length ? <Empty>{t('עוד אין מתאמנים. שלח הזמנה בוואטסאפ או במייל.', 'No trainees yet. Send an invite by WhatsApp or email.')}</Empty>
           : list.map((x) => (
             <Card key={x.id} onClick={() => nav(`/coach/${x.id}`)}>
               <div className="flex items-center justify-between gap-2">
@@ -79,6 +81,70 @@ export function CoachPage() {
       </div>
     </div>
   )
+}
+
+const HOURS = [24, 72, 168] as const
+
+/** WhatsApp / email invite: personal single-use link that expires. */
+function InviteCard({ coachId, coachName }: { coachId: string; coachName?: string }) {
+  const { t, lang } = useT()
+  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [hours, setHours] = useState<number>(72)
+  const [made, setMade] = useState<{ url: string; text: string; phone?: string; name: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<PendingInvite[]>([])
+  const load = () => void cloud().then((sb) => pendingInvites(sb, coachId)).then(setPending).catch(() => {})
+  useEffect(load, [coachId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const make = async (channel: 'whatsapp' | 'email') => {
+    setBusy(true)
+    try {
+      const r = await createInviteLink(await cloud(), name, hours, channel)
+      const url = joinUrl(r.token)
+      setMade({ url, phone, name, text: inviteMessage({ name, coach: coachName, url, expires: new Date(r.expires_at), lang }) })
+      load()
+    } catch (e) {
+      const m = (e as Error).message
+      toast(m.includes('two-step') ? t('צריך להשלים אימות דו-שלבי קודם (פרופיל ← חשבון וסנכרון).', 'Finish two-step verification first (Profile → Account).') : m, 'err')
+    }
+    setBusy(false)
+  }
+  const label = (c: string) => (c === 'whatsapp' ? 'WhatsApp' : c === 'email' ? t('מייל', 'Email') : t('קוד', 'Code'))
+  return (
+    <Card>
+      <div className="flex items-center gap-2 mb-3"><span className="text-xl">💬</span><b>{t('הזמנת מתאמן', 'Invite a trainee')}</b></div>
+      {!made ? (<div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <input className="field" dir="auto" placeholder={t('שם המתאמן', 'Trainee name')} value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="field ltr" inputMode="tel" placeholder={t('טלפון (לא חובה)', 'Phone (optional)')} value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </div>
+        {phone && !waPhone(phone) && <div className="text-xs text-warn">{t('מספר לא תקין. אפשר להשאיר ריק ולבחור איש קשר בוואטסאפ.', 'Invalid number. Leave empty to pick a contact in WhatsApp.')}</div>}
+        <div className="flex items-center gap-2 text-xs"><span className="text-mute">{t('תוקף הקישור', 'Link valid for')}:</span>
+          {HOURS.map((h) => <button key={h} onClick={() => setHours(h)} className={cx('px-3 py-1.5 rounded-full font-semibold', hours === h ? 'bg-venom text-white' : 'bg-surface-2 text-mute')}>{h === 24 ? t('יום', '1 day') : h === 72 ? t('3 ימים', '3 days') : t('שבוע', '1 week')}</button>)}
+        </div>
+        <button disabled={busy} onClick={() => make('whatsapp')} className="w-full rounded-2xl py-3.5 font-bold text-white bg-[#25D366] shadow-[0_0_24px_#25D36655] disabled:opacity-50 flex items-center justify-center gap-2">
+          <WaIcon /> {t('הזמן מתאמן בוואטסאפ', 'Invite via WhatsApp')}
+        </button>
+        <Button variant="outline" className="w-full" disabled={busy} onClick={() => make('email')}>✉️ {t('הזמן במייל', 'Invite by email')}</Button>
+        <p className="text-[11px] text-mute">{t('נוצר קישור הרשמה אישי וחד-פעמי. מי שנרשם דרכו משויך אליך אוטומטית כמתאמן, ורואה רק את הנתונים של עצמו.', 'Creates a personal single-use sign-up link. Whoever signs up with it is linked to you as a trainee and sees only their own data.')}</p>
+      </div>) : (<div className="space-y-3">
+        <div className="text-sm text-silver">{t('הקישור מוכן', 'Link ready')}{made.name && ` ${t('עבור', 'for')} ${made.name}`}. {t('לחץ כדי לשלוח:', 'Tap to send:')}</div>
+        <a href={whatsappUrl(made.text, made.phone)} target="_blank" rel="noreferrer noopener" className="w-full rounded-2xl py-3.5 font-bold text-white bg-[#25D366] flex items-center justify-center gap-2"><WaIcon /> {t('פתח את ההודעה בוואטסאפ', 'Open in WhatsApp')}</a>
+        <a href={mailtoUrl('VENOM 3.0', made.text)} className="block w-full text-center rounded-2xl py-3 font-semibold border border-line text-silver">✉️ {t('שלח במייל', 'Send by email')}</a>
+        <Button variant="ghost" className="w-full" onClick={async () => { await navigator.clipboard?.writeText(made.text); toast(t('ההודעה הועתקה', 'Message copied')) }}>📋 {t('העתק הודעה', 'Copy message')}</Button>
+        <button className="w-full text-xs text-mute underline underline-offset-4" onClick={() => { setMade(null); setName(''); setPhone('') }}>{t('הזמנה נוספת', 'Another invite')}</button>
+      </div>)}
+      {pending.length > 0 && <div className="mt-4 pt-3 border-t border-line space-y-1.5">
+        <div className="text-xs text-mute">{t('הזמנות פתוחות', 'Open invites')}</div>
+        {pending.map((x) => <div key={x.code} className="flex items-center justify-between gap-2 text-sm">
+          <span className="truncate" dir="auto">{x.label || '—'} <span className="text-[11px] text-mute">· {label(x.channel)} · {t('עד', 'until')} {new Date(x.expires_at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></span>
+          <button className="text-xs text-bad shrink-0" onClick={async () => { if (await confirmAsk(t('לבטל את ההזמנה? הקישור יפסיק לעבוד.', 'Cancel this invite? The link will stop working.'), t('בטל הזמנה', 'Cancel invite'))) { await cancelInvite(await cloud(), x.code).catch((e) => toast((e as Error).message, 'err')); load() } }}>{t('בטל', 'Cancel')}</button>
+        </div>)}
+      </div>}
+    </Card>
+  )
+}
+
+function WaIcon() {
+  return <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2Z" /></svg>
 }
 
 const KIND_LABEL: Record<CoachKind, [string, string]> = { programs: ['תוכנית אימון', 'Training plan'], mealPlans: ['תפריט', 'Menu'], supplements: ['תוספים', 'Supplements'] }

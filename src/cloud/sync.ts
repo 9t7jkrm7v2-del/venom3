@@ -135,6 +135,34 @@ export async function createInvite(sb: SupabaseClient, coachId: string, label?: 
   if (error) throw new Error(error.message)
   return data.code
 }
+// ---- personal invite links (WhatsApp / email) ----
+export type LinkInvite = { token: string; expires_at: string }
+export async function createInviteLink(sb: SupabaseClient, label: string, hours: number, channel: 'whatsapp' | 'email'): Promise<LinkInvite> {
+  const { data, error } = await sb.rpc('create_invite_link', { p_label: label, p_hours: hours, p_channel: channel })
+  if (error) throw new Error(error.message)
+  return data as LinkInvite
+}
+export type InviteCheck = { valid: boolean; coach?: string; label?: string; expires_at?: string }
+export async function checkInviteLink(sb: SupabaseClient, token: string): Promise<InviteCheck> {
+  const { data, error } = await sb.rpc('check_invite_link', { token })
+  if (error) throw new Error(error.message)
+  return data as InviteCheck
+}
+export async function redeemInviteLink(sb: SupabaseClient, token: string): Promise<void> {
+  const { error } = await sb.rpc('redeem_invite_link', { token })
+  if (error) throw new Error(error.message)
+}
+export type PendingInvite = { code: string; label: string | null; channel: string; expires_at: string }
+export async function pendingInvites(sb: SupabaseClient, coachId: string): Promise<PendingInvite[]> {
+  const { data, error } = await sb.from('invites').select('code,label,channel,expires_at').eq('coach_id', coachId).is('used_by', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as PendingInvite[]
+}
+export async function cancelInvite(sb: SupabaseClient, code: string) {
+  const { error } = await sb.from('invites').delete().eq('code', code)
+  if (error) throw new Error(error.message)
+}
+
 export async function traineeRecords(sb: SupabaseClient, traineeId: string, tbl: TraineeTable[], sinceDate?: string) {
   let q = sb.from('trainee_records').select('tbl,id,data').eq('trainee_id', traineeId).eq('deleted', false).in('tbl', tbl)
   if (sinceDate) q = q.gte('updated_at', sinceDate)

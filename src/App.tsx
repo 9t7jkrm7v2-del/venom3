@@ -41,6 +41,7 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const TasksPage = lazy(() => import('./features/more/TasksPage'))
 const Analytics = lazy(() => import('./features/evolve/Analytics'))
 const CoachPage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.CoachPage })))
+const JoinPage = lazy(() => import('./cloud/JoinPage'))
 const TraineePage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.TraineePage })))
 
 /** Every page opens at the top (otherwise the scroll position of the previous page carries over). */
@@ -67,9 +68,9 @@ export default function App() {
   const s = useSettings()
   useCloudSync()
   const [splash, setSplash] = useState(() => {
-    const fresh = !sessionStorage.getItem('venom.splash')
+    const fresh = !sessionStorage.getItem('venom.splash') && !location.hash.startsWith('#/join/')
     // A fresh launch always opens on the cover page (iOS may restore the last screen otherwise).
-    if (fresh && location.hash && location.hash !== '#/' && !location.hash.startsWith('#/train/live')) history.replaceState(null, '', location.pathname + location.search + '#/')
+    if (fresh && location.hash && location.hash !== '#/' && !location.hash.startsWith('#/train/live') && !location.hash.startsWith('#/join/')) history.replaceState(null, '', location.pathname + location.search + '#/')
     return fresh
   })
   useEffect(() => {
@@ -116,6 +117,7 @@ export default function App() {
                 <Route path="/more/tasks" element={<TasksPage />} />
                 <Route path="/coach" element={<CoachOnly to="/"><CoachPage /></CoachOnly>} />
                 <Route path="/coach/:id" element={<CoachOnly to="/"><TraineePage /></CoachOnly>} />
+                <Route path="/join/:token" element={<JoinPage />} />
                 <Route path="*" element={<Home />} />
               </Routes>
             </Suspense>

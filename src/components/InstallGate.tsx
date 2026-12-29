@@ -44,6 +44,7 @@ export function InstallGate() {
   const [, force] = useState(0)
   const [hidden, setHidden] = useState(() => {
     if (location.protocol === 'file:') return true
+    if (location.hash.startsWith('#/join/')) return true // the invite page has its own install steps
     if (isStandalone()) return true
     if (!detectPlatform().mobile) return true
     return sessionStorage.getItem(KEY) === '1'

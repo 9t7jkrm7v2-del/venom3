@@ -5,3 +5,7 @@ create table auth.users (id uuid primary key default gen_random_uuid(), email te
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal', coalesce(nullif(current_setting('request.jwt.claim.aal', true), ''), 'aal1')) $$;
 grant usage on schema auth to anon, authenticated; grant usage on schema public to anon, authenticated;
+-- like Supabase: pgcrypto lives in the "extensions" schema
+create schema extensions; create extension pgcrypto schema extensions;
+grant usage on schema extensions to anon, authenticated;
+alter database t set search_path = public, extensions;
