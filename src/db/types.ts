@@ -351,6 +351,7 @@ export interface Settings {
   /** cloud account (Supabase) — set after sign-in */
   cloud?: { userId: string; email?: string; name?: string; role: 'coach' | 'trainee'; coachId?: string; coachName?: string; lastPull?: string; lastPush?: number }
   /** hashed coach code needed to leave trainee mode */
+  /** legacy (old on-device coach code); cleared on the next server sign-in */
   coachCode?: string
   profile: { name?: string; avatarPhotoId?: string; goal?: string; startWeightKg?: number; targetWeightKg?: number; startDate?: DateKey }
 }

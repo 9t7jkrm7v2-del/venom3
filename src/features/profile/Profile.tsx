@@ -1,6 +1,5 @@
 import { AccountCard } from '../../cloud/AccountCard'
 import { useIsTrainee } from '../../db/role'
-import { RoleCard } from '../../components/RoleCard'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -102,7 +101,6 @@ export default function Profile() {
       </section>
 
       <AccountCard />
-      {!s.cloud?.coachId && <RoleCard />}
 
       <section className="card p-4">
         <div className="flex gap-2 mb-3">

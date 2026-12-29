@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
-import { installRoleGuards, lockAsTrainee, unlockCoach, currentRole } from '../db/role'
+import { installRoleGuards, setRoleFromServer, currentRole } from '../db/role'
 import { saveSettings } from '../db/settings'
 import { installSyncHooks, setTracking, pushOutbox, pullCoachContent, outboxSize, enqueueAll, syncNow } from '../cloud/sync'
 
@@ -18,7 +18,7 @@ function fake(rows: Record<string, unknown>[] = []) {
   return { sb: sb as unknown as SupabaseClient, upserts }
 }
 
-beforeEach(async () => { await Promise.all(db.tables.map((t) => t.clear())); localStorage.clear(); installRoleGuards(); installSyncHooks(); await unlockCoach('x').catch(() => {}) })
+beforeEach(async () => { await Promise.all(db.tables.map((t) => t.clear())); localStorage.clear(); installRoleGuards(); installSyncHooks(); await setRoleFromServer('coach') })
 
 describe('cloud sync', () => {
   it('queues trainee logs and pushes them as own records (no photos)', async () => {
@@ -48,8 +48,7 @@ describe('cloud sync', () => {
     expect(outboxSize()).toBe(2)
   })
   it('coach content lands in the locked tables even in trainee mode', async () => {
-    await saveSettings({ role: 'coach' })
-    await lockAsTrainee('1234')
+    await setRoleFromServer('trainee')
     expect(currentRole()).toBe('trainee')
     const { sb } = fake([
       { kind: 'programs', id: 'p1', data: { name: 'Jack plan', days: [], weekMap: {}, createdAt: 1 }, deleted: false, updated_at: '2026-12-15T10:00:00Z' },
@@ -62,7 +61,7 @@ describe('cloud sync', () => {
     const del = fake([{ kind: 'programs', id: 'p1', data: {}, deleted: true, updated_at: '2026-12-15T11:00:00Z' }])
     await pullCoachContent(del.sb, 'u1', r.last)
     expect(await db.programs.get('p1')).toBeUndefined()
-    await unlockCoach('1234')
+    await setRoleFromServer('coach')
   })
 })
 

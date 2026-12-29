@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
 import { getSettings, saveSettings } from '../db/settings'
-import { withBypass, setRoleFromCloud } from '../db/role'
+import { withBypass, setRoleFromServer } from '../db/role'
 import type { Settings } from '../db/types'
 
 /** What a trainee logs (pushed up, read by the coach). Body photos are deliberately not here. */
@@ -97,7 +97,7 @@ export async function refreshProfile(sb: SupabaseClient, userId: string, email?:
   const prev = (await getSettings()).cloud
   const cloudInfo = { ...prev, userId, email, name: me.display_name ?? undefined, role: me.role, coachId: me.coach_id ?? undefined, coachName }
   await saveSettings({ cloud: cloudInfo })
-  await setRoleFromCloud(me.role === 'trainee' && !!me.coach_id)
+  await setRoleFromServer(me.role === 'coach' ? 'coach' : 'trainee')
   return cloudInfo
 }
 

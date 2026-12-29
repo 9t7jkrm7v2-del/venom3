@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '../lib/i18n'
 import { useSettings, saveSettings } from '../db/settings'
-import { setRoleFromCloud } from '../db/role'
 import { Button, Field, TextInput, Toggle, toast, cx } from '../components/ui'
 import { Icon } from '../components/Icons'
 import { cloud } from './client'
@@ -123,7 +122,7 @@ export function AccountCard() {
           : <Button variant="soft" disabled={busy} onClick={() => run(async () => { const r = await syncNow(await cloud()); toast(`${t('סונכרן', 'Synced')} ${r}`) })}>{t('סנכרן עכשיו', 'Sync now')}</Button>}
         <Button variant="outline" disabled={busy} onClick={() => run(async () => {
           const sb = await cloud(); try { await syncNow(sb) } catch { /* sign out anyway */ }
-          await sb.auth.signOut(); setTracking(false); await saveSettings({ cloud: undefined }); await setRoleFromCloud(false); toast(t('התנתקת', 'Signed out'))
+          await sb.auth.signOut(); setTracking(false); await saveSettings({ cloud: undefined }); toast(t('התנתקת', 'Signed out'))
         })}>{t('התנתקות', 'Sign out')}</Button>
       </div>
     </section>

@@ -3,12 +3,11 @@ import { getSettings, saveSettings, useSettings } from './settings'
 import type { Settings } from './types'
 
 /**
- * Coach / trainee mode.
+ * Coach / trainee mode — decided only by the server account (Supabase profiles.role), never by a switch in the app.
  * Trainee mode makes the coach's content (plans, menus, supplement list) read-only.
- * The rule is enforced on the database itself (Dexie hooks), not only by hiding buttons:
- * any write to those tables is rejected while the app is in trainee mode.
- * Switching back to coach mode needs the coach code. Note: this is a lock on this device,
- * not account security — someone who wipes the browser data also wipes the app.
+ * Enforced on the local database itself (Dexie hooks), not only by hiding buttons, and on the server by RLS.
+ * Once a device is in trainee mode it stays there (also after signing out); only signing in to a coach
+ * account (role set by the system admin on the server) turns coach mode on.
  */
 export type Role = 'coach' | 'trainee'
 export const LOCKED_TABLES = ['programs', 'mealPlans', 'supplements'] as const
@@ -29,54 +28,28 @@ export function installRoleGuards() {
     tb.hook('updating', guard)
     tb.hook('deleting', guard)
   }
-  // role / code can't be changed from trainee mode except through unlockCoach()
+  // in trainee mode the role can only be changed by the server account (setRoleFromServer)
   db.table('settings').hook('updating', (mods: object) => {
     if (role === 'trainee' && !bypass && Object.keys(mods).some((k) => k === 'role' || k === 'coachCode')) throw new LockedError()
   })
   db.table('settings').hook('creating', (_k: unknown, obj: Partial<Settings>) => {
     if (role === 'trainee' && !bypass && obj.role !== 'trainee') throw new LockedError()
   })
+  db.table('settings').hook('deleting', () => { if (role === 'trainee' && !bypass) throw new LockedError() })
 }
 export async function loadRole() { role = (await getSettings()).role ?? 'coach' }
 
-async function hashCode(code: string): Promise<string> {
-  const data = new TextEncoder().encode(`venom3:${code}`)
-  if (globalThis.crypto?.subtle) {
-    const buf = await crypto.subtle.digest('SHA-256', data)
-    return 'sha256:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
-  }
-  let h = 0x811c9dc5 // FNV-1a fallback (old browsers / file:// without WebCrypto)
-  for (const b of data) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0 }
-  return 'fnv:' + h.toString(16)
-}
-
-/** coach → trainee: sets the coach code that will be needed to come back */
-export async function lockAsTrainee(code: string) {
-  if (!/^\d{4,8}$/.test(code)) throw new Error('code must be 4-8 digits')
-  await saveSettings({ role: 'trainee', coachCode: await hashCode(code) })
-  role = 'trainee'
-}
 /** run writes to the coach-only tables on behalf of the sync (coach content arriving from the server) */
 export async function withBypass<T>(fn: () => Promise<T>): Promise<T> {
   bypass++
   try { return await fn() } finally { bypass-- }
 }
-/** cloud account decides the role: a trainee linked to a coach is locked without a local code;
- *  the lock is lifted only when the server says the trainee is no longer linked. */
-export async function setRoleFromCloud(linkedTrainee: boolean) {
-  const s = await getSettings()
-  if (linkedTrainee && s.role !== 'trainee') { await withBypass(() => saveSettings({ role: 'trainee', coachCode: undefined })); role = 'trainee' }
-  if (!linkedTrainee && s.role === 'trainee' && !s.coachCode) { await withBypass(() => saveSettings({ role: 'coach' })); role = 'coach' }
-}
 
-/** trainee → coach: only with the right code */
-export async function unlockCoach(code: string): Promise<boolean> {
+/** The server account decides the mode. Called after every profile refresh. */
+export async function setRoleFromServer(serverRole: Role) {
   const s = await getSettings()
-  if (!s.coachCode || (await hashCode(code)) !== s.coachCode) return false
-  bypass++
-  try { await saveSettings({ role: 'coach' }) } finally { bypass-- }
-  role = 'coach'
-  return true
+  if (s.role !== serverRole || s.coachCode) { await withBypass(() => saveSettings({ role: serverRole, coachCode: undefined })) }
+  role = serverRole
 }
 
 export function useIsTrainee() { return useSettings().role === 'trainee' }
