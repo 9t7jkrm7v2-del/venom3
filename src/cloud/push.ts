@@ -1,8 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSettings } from '../db/settings'
 
-// public half of the push key pair (safe to ship; the private half lives only as a server secret)
-export const VAPID_PUBLIC = 'BM-GFZG1A3bX_qNjlpD1NIuvzgqtpSE1lBEj25MRo7hxiOkRISyFDAT8tt-CUM3urK9b8Ig1O4hq2VG94Zw3rBw'
+/** the public half of the server's push key (the private half never leaves the server) */
+async function serverKey(sb: SupabaseClient): Promise<string> {
+  const { data, error } = await sb.functions.invoke('notify', { method: 'GET' })
+  if (error || !data?.publicKey) throw new Error('שירות ההתראות בשרת לא זמין כרגע. נסה שוב מאוחר יותר.')
+  return data.publicKey as string
+}
+const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i])
 export type PushPrefs = { messages: boolean; replies: boolean; checkins: boolean }
 export const DEFAULT_PREFS: PushPrefs = { messages: true, replies: true, checkins: true }
 
@@ -31,7 +36,10 @@ export async function enablePush(sb: SupabaseClient, userId: string, prefs: Push
   const perm = await Notification.requestPermission()
   if (perm !== 'granted') throw new Error('ההתראות חסומות. אפשר לאשר אותן בהגדרות הטלפון.')
   const reg = await registration()
-  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) }))
+  const key = keyBytes(await serverKey(sb))
+  let sub = await reg.pushManager.getSubscription()
+  if (sub && !sameKey(sub.options?.applicationServerKey, key)) { await sub.unsubscribe().catch(() => {}); sub = null }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
   const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
   const { error } = await sb.from('push_subscriptions').upsert({ user_id: userId, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, prefs, shabbat: (await getSettings()).shabbat })
   if (error) throw new Error(error.message.includes('push_subscriptions') ? 'השרת עוד לא עודכן להתראות' : error.message)

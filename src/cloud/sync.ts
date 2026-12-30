@@ -6,6 +6,7 @@ import type { Settings } from '../db/types'
 import { syncLibrary } from './library'
 import { cloud } from './client'
 import { notify } from './push'
+import { syncPhotos, installPhotoHooks } from './photos'
 
 /** What a trainee logs (pushed up, read by the coach). Body photos are deliberately not here. */
 export const TRAINEE_TABLES = ['sessions', 'sets', 'foodLogs', 'days', 'weights', 'measurements', 'cardio', 'recovery', 'checkins'] as const
@@ -37,9 +38,11 @@ function mark(tbl: string, key: unknown) {
 }
 export const outboxSize = () => Object.keys(outbox).length
 export function setTracking(on: boolean, changed?: () => void) { tracking = on; onChange = changed }
+export const trackingOn = () => tracking
 
 let hooked = false
 export function installSyncHooks() {
+  installPhotoHooks()
   if (hooked) return
   hooked = true
   for (const n of SYNC_TABLES) {
@@ -197,6 +200,7 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     let pulled = mayPush ? await pullOwnRecords(sb, user.id) : 0
     if (info.coachId) {
       pulled += await pullReplies(sb, user.id).catch(() => 0)
+      await syncPhotos(sb, user.id).catch((e) => console.warn('photos', e))
       const unread = await unreadMessages(sb, user.id).catch(() => null)
       if (unread && (await getSettings()).unreadMsgs !== (unread[user.id] ?? 0)) await saveSettings({ unreadMsgs: unread[user.id] ?? 0 })
       const r = await pullCoachContent(sb, user.id, info.lastPull)

@@ -118,7 +118,7 @@ export default function JoinPage() {
           await startCloud(true); toast(t('הצטרפת למאמן ✓', 'Linked to your coach ✓')); nav('/')
         }
       })}>{mode === 'up' ? t('יצירת חשבון והצטרפות', 'Create account & join') : t('כניסה והצטרפות', 'Sign in & join')}</Button>
-      <p className="text-[11px] text-mute text-center">{t('המאמן יראה את האימונים, התזונה, המשקל והצ׳ק אין שתזין. תמונות גוף נשארות רק בטלפון שלך.', 'Your coach will see the workouts, food, weight and check-ins you log. Body photos stay on your phone.')}</p>
+      <p className="text-[11px] text-mute text-center">{t('המאמן יראה את האימונים, התזונה, המשקל והצ׳ק אין שתזין. תמונות גוף נשארות בטלפון שלך, אלא אם תבחר לשתף אותן עם המאמן.', 'Your coach will see the workouts, food, weight and check-ins you log. Body photos stay on your phone unless you choose to share them with your coach.')}</p>
     </div>,
   )
 }

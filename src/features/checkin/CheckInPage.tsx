@@ -118,7 +118,7 @@ export default function CheckInPage() {
                     </div>)
                 })}
               </div>
-              <p className="text-[11px] text-mute mt-2 no-print">{t('אותה תאורה, אותו מקום, בבוקר לפני אוכל. התמונות נשמרות בטלפון ונכנסות גם להיסטוריה של העמדה.', 'Same light and spot, in the morning. Photos stay on your phone and join the station history.')}</p>
+              <p className="text-[11px] text-mute mt-2 no-print">{t('אותה תאורה, אותו מקום, בבוקר לפני אוכל. התמונות נכנסות גם להיסטוריה של העמדה.', 'Same light and spot, in the morning. Photos join the station history.')} {s.photoCloud ? t('🔒 הן נשלחות גם למאמן שלך, בתיקייה פרטית.', '🔒 They also go to your coach, in a private folder.') : t('הן נשארות בטלפון. אפשר לשתף אותן עם המאמן בפרופיל ← חשבון.', 'They stay on your phone. You can share them with your coach in Profile → Account.')}</p>
             </Card>
             {(ci.coachFeedback || ci.coachChanges || !linked) && <Card title={t('תגובת המאמן', 'Coach reply')} className={cx('no-print', linked && ci.coachFeedback && 'border-neon/60')}>
               {linked ? <><p className="text-sm whitespace-pre-wrap" dir="auto">{ci.coachFeedback}</p>{ci.coachChanges && <p className="text-sm whitespace-pre-wrap mt-2 text-silver" dir="auto">{ci.coachChanges}</p>}</>
