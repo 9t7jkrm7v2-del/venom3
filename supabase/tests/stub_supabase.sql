@@ -9,3 +9,10 @@ grant usage on schema auth to anon, authenticated; grant usage on schema public 
 create schema extensions; create extension pgcrypto schema extensions;
 grant usage on schema extensions to anon, authenticated;
 alter database t set search_path = public, extensions;
+-- minimal stand-in for Supabase Storage (bucket + objects + foldername) for the photo rules
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid default auth.uid());
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+grant usage on schema storage to anon, authenticated; grant select, insert, update, delete on storage.objects to authenticated;

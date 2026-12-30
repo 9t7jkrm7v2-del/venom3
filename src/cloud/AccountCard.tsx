@@ -1,3 +1,5 @@
+import { PhotoCloudCard } from './PhotoCloudCard'
+import { deleteMyCloudPhotos } from './photos'
 import { PushCard } from './PushCard'
 import { disablePush } from './push'
 import { useEffect, useState } from 'react'
@@ -145,6 +147,7 @@ export function AccountCard() {
         <Toggle checked={!!s.cloudBackupSelf} onChange={(v) => void saveSettings({ cloudBackupSelf: v }).then(async () => { if (v) await syncNow(await cloud()) }).catch(() => {})} label={t('גיבוי הנתונים שלי לשרת', 'Back up my own data to the server')} />
         <p className="text-[11px] text-mute">{t('כבוי: האימונים, האוכל, המשקל והצ׳ק אין שלך נשארים רק בטלפון. דולק: נשמר גם בשרת, רק אתה רואה אותם. תמונות גוף לא עולות בכל מקרה.', 'Off: your workouts, food, weight and check-ins stay on this phone. On: also kept on the server, visible only to you. Body photos are never uploaded.')}</p>
       </div>}
+      {c.role === 'trainee' && c.coachId && <PhotoCloudCard userId={c.userId} coachName={c.coachName} />}
       <PushCard userId={c.userId} role={c.role} linked={!!c.coachId} />
       {msg && <div className="text-sm text-warn">{msg}</div>}
       <div className="grid grid-cols-2 gap-2">
@@ -168,6 +171,8 @@ export function AccountCard() {
             const sb = await cloud()
             const { error: e1 } = await sb.auth.signInWithPassword({ email: c.email ?? '', password: pw })
             if (e1) throw new Error(t('הסיסמה שגויה.', 'Wrong password.'))
+            // photos live in storage, not in the tables: remove them first so nothing is left behind
+            try { await deleteMyCloudPhotos(sb, c.userId) } catch (e) { if (!/not found|Bucket/i.test((e as Error).message)) throw new Error(t('מחיקת התמונות מהשרת לא הצליחה. בדוק חיבור ונסה שוב.', 'Could not delete your photos from the server. Check your connection and try again.')) }
             const { error } = await sb.rpc('delete_my_account')
             if (error) throw new Error(t('המחיקה לא הצליחה. בדוק חיבור ונסה שוב.', 'Could not delete. Check your connection and try again.'))
             setTracking(false); await sb.auth.signOut({ scope: 'local' }).catch(() => {})

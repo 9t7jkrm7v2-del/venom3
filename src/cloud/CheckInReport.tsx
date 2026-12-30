@@ -5,6 +5,7 @@ import { lbToKg, totals, round } from '../lib/calc'
 import { checkInLabels } from '../lib/checkin'
 import { Card, fmt, cx } from '../components/ui'
 import { TrendChart } from '../components/Charts'
+import type { CloudPhoto } from './photos'
 import type { CheckIn, CheckInFields, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Cardio } from '../db/types'
 
 export interface TraineeData { weights: BodyWeight[]; sessions: WorkoutSession[]; sets: SetLog[]; logs: FoodLog[]; days: DayMeta[]; cardio: Cardio[]; checkins: CheckIn[] }
@@ -72,7 +73,7 @@ function Gauge({ label, v, prev, good }: { label: string; v?: number; prev?: num
   )
 }
 
-export function CheckInReport({ c, data }: { c: CheckIn; data: TraineeData }) {
+export function CheckInReport({ c, data, photos }: { c: CheckIn; data: TraineeData; photos?: CloudPhoto[] | null }) {
   const { t } = useT()
   const fmtc = c.format ?? 'en'
   const same = useMemo(() => data.checkins.filter((x) => (x.kind ?? 'weekly') === (c.kind ?? 'weekly')).sort((a, b) => a.date.localeCompare(b.date)), [data.checkins, c.kind])
@@ -131,7 +132,25 @@ export function CheckInReport({ c, data }: { c: CheckIn; data: TraineeData }) {
           <div key={k}><div className="text-[11px] text-mute">{label(k)}</div><div className="text-sm whitespace-pre-wrap rtl:text-right" dir="auto">{c.fields[k]}</div></div>))}</div>
       </Card>}
 
-      {(c.photoIds?.length ?? 0) > 0 && <p className="text-xs text-mute text-center">📷 {t(`${c.photoIds.length} תמונות צורפו. הן נשארות בטלפון של המתאמן ונשלחות דרך השיתוף.`, `${c.photoIds.length} photos attached; they stay on the trainee's phone and go via share.`)}</p>}
+      {(() => {
+        const ids = new Set(c.photoIds ?? []), shown = (photos ?? []).filter((p) => ids.has(p.id) && p.url)
+        if (shown.length) return <Card title={t('תמונות', 'Photos')}><PhotoGrid photos={shown} /></Card>
+        return ids.size > 0 && <p className="text-xs text-mute text-center">📷 {t(`${ids.size} תמונות צורפו. המתאמן לא שיתף אותן בענן, הן נשלחות דרך השיתוף.`, `${ids.size} photos attached; not shared to the cloud, they go via share.`)}</p>
+      })()}
+    </div>
+  )
+}
+
+const POSE_HE: Record<string, string> = { front: 'חזית', side: 'צד', back: 'גב', fdb: 'דאבל ביספס קדמי', bdb: 'דאבל ביספס אחורי', sidechest: 'חזה מהצד', absthighs: 'בטן וירכיים', classic: 'קלאסי', stage: 'במה', checkin: 'צ׳ק אין' }
+/** photos from the trainee's private cloud folder (temporary links); tap opens full size */
+export function PhotoGrid({ photos }: { photos: CloudPhoto[] }) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {photos.map((p) => (
+        <a key={p.name} href={p.url} target="_blank" rel="noreferrer noopener" className="block">
+          <img src={p.url} alt="" loading="lazy" className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-2" />
+          <div className="text-[10px] text-mute text-center mt-0.5">{POSE_HE[p.category] ?? p.category} · <span className="num">{shortDate(p.date)}</span></div>
+        </a>))}
     </div>
   )
 }

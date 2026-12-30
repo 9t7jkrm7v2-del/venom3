@@ -18,6 +18,8 @@ import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Sup
 import { cloud } from './client'
 import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess, fetchOnboarding, type OnboardingRow, clientCards, saveClientCard, checkinReplies, saveReply, type ClientCard, type ClientStatus, type CheckinReply, unreadMessages } from './sync'
 import { Chat } from './Chat'
+import { traineePhotos, type CloudPhoto } from './photos'
+import { PhotoGrid } from './CheckInReport'
 import { useExName } from '../lib/exName'
 import { joinUrl, whatsappUrl, inviteMessage, mailtoUrl, waPhone } from './invite'
 
@@ -347,7 +349,8 @@ export function TraineePage() {
   const [pick, setPick] = useState<Supplement | null>(null)
   const [q, setQ] = useState('')
   const [name, setName] = useState('')
-  const [tab, setTab] = useState<'summary' | 'workouts' | 'food' | 'checkins' | 'messages' | 'plan'>('summary')
+  const [tab, setTab] = useState<'summary' | 'workouts' | 'food' | 'checkins' | 'photos' | 'messages' | 'plan'>('summary')
+  const [photos, setPhotos] = useState<CloudPhoto[] | null | undefined>(undefined)
   const [sp] = useSearchParams()
   const [openC, setOpenC] = useState<string | null>(sp.get('c'))
   const [replies, setReplies] = useState<CheckinReply[] | null>(null)
@@ -362,9 +365,11 @@ export function TraineePage() {
     setAssigned(await assignedContent(sb, id))
     setIntake(await fetchOnboarding(sb, id).catch(() => undefined))
     setReplies(await checkinReplies(sb, [id]))
+    setPhotos(await traineePhotos(sb, id).catch(() => null))
   }
   useEffect(() => { if (me) load().catch((e) => toast((e as Error).message, 'err')) }, [id, me?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (sp.get('c')) setTab('checkins'); else if (sp.get('tab') === 'messages') setTab('messages') }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === 'photos' && me) void cloud().then((sb) => traineePhotos(sb, id)).then(setPhotos).catch(() => setPhotos(null)) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
   const replyOf = (cid: string) => replies?.find((r) => r.checkin_id === cid)
 
   const d = useMemo(() => {
@@ -391,11 +396,15 @@ export function TraineePage() {
     <div>
       <PageHeader title={name || t('מתאמן', 'Trainee')} action={<Button size="sm" variant="ghost" onClick={() => nav('/coach')}>‹ {t('חזרה', 'Back')}</Button>} />
       <div className="px-4 flex gap-2 overflow-x-auto pb-3">
-        {([['summary', t('סיכום', 'Summary')], ['workouts', t('אימונים', 'Workouts')], ['food', t('תזונה', 'Food')], ['checkins', t('צ׳ק אין', 'Check-ins')], ['messages', t('הודעות', 'Messages')], ['plan', t('שליחת תוכנית', 'Send plan')]] as const).map(([k, l]) => (
+        {([['summary', t('סיכום', 'Summary')], ['workouts', t('אימונים', 'Workouts')], ['food', t('תזונה', 'Food')], ['checkins', t('צ׳ק אין', 'Check-ins')], ['photos', t('תמונות', 'Photos')], ['messages', t('הודעות', 'Messages')], ['plan', t('שליחת תוכנית', 'Send plan')]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={cx('px-3 py-1.5 rounded-full text-sm whitespace-nowrap border', tab === k ? 'bg-venom/25 border-venom text-white' : 'border-line text-mute')}>{l}</button>))}
       </div>
       <div className="px-4 space-y-3">
         {recs === null && <div className="text-center text-mute py-6">…</div>}
+        {tab === 'photos' && (photos === undefined ? <div className="text-center text-mute py-6">…</div>
+          : !photos?.length ? <Empty>{t('אין תמונות בענן. התמונות מופיעות כאן רק אם המתאמן הפעיל ״שיתוף תמונות התקדמות עם המאמן״.', 'No photos in the cloud. They appear only if the trainee turned on photo sharing.')}</Empty>
+          : <>{[...new Set(photos.map((p) => p.date))].map((date) => <Card key={date} title={shortDate(date)}><PhotoGrid photos={photos.filter((p) => p.date === date)} /></Card>)}
+            <p className="text-[11px] text-mute text-center">🔒 {t('תיקייה פרטית. הקישורים זמניים ופגים אחרי 10 דקות.', 'Private folder. Links expire after 10 minutes.')}</p></>)}
         {tab === 'messages' && <Chat traineeId={id} me={me.userId} otherName={name || t('המתאמן', 'the trainee')} />}
         {tab === 'summary' && <ClientCardEditor coachId={me.userId} traineeId={id} />}
         {tab === 'summary' && <AccessCard traineeId={id} />}
@@ -438,7 +447,7 @@ export function TraineePage() {
         }) : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
         {(() => { const c = d.checkins.find((x) => x.id === openC); return (
           <Sheet open={!!c} onClose={() => setOpenC(null)} wide title={c ? `${c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · ${shortDate(c.date)}` : ''}>
-            {c && <CheckInReport c={c} data={d.report} />}
+            {c && <CheckInReport c={c} data={d.report} photos={photos} />}
             {c && replies !== null && c.status === 'sent' && <ReplyBox coachId={me.userId} traineeId={id} checkinId={c.id} reply={replyOf(c.id)} onSaved={(r) => setReplies([...(replies ?? []).filter((x) => x.checkin_id !== r.checkin_id), r])} />}
             {c && <details className="mt-3"><summary className="text-xs text-mute py-2 cursor-pointer">{t('הטקסט המלא כפי שנשלח', 'Full text as sent')}</summary><pre className="whitespace-pre-wrap text-xs text-silver mt-1 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre></details>}
           </Sheet>) })()}
