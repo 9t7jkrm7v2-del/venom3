@@ -35,7 +35,7 @@ jobs:
         timeout-minutes: 50
         run: |
           xcrun simctl list devices available | grep iPhone
-          ID=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
+          ID=$(xcrun simctl list devices available | grep -m1 'iPhone 17e' | grep -oE '[0-9A-F-]{36}')
           xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build-for-testing -quiet
           # The simulator sometimes hangs while booting: give it 5 minutes, then wipe it and try again.
           for n in 1 2 3; do
@@ -48,7 +48,7 @@ jobs:
             xcrun simctl erase "$ID" || true
           done
           run_test() {
-            rm -rf result.xcresult
+            rm -rf result.xcresult; xcrun simctl uninstall "$ID" com.vnm3.app || true
             xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
               -resultBundlePath result.xcresult test-without-building
           }
