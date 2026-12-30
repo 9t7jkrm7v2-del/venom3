@@ -9,12 +9,9 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # GitHub is short of Mac machines, so the same job asks for several kinds; one green job is enough.
+  # The Intel machines are the ones GitHub actually has free.
   iphone:
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-26-intel, macos-15-intel, macos-26] }
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +41,18 @@ jobs:
             -resultBundlePath result.xcresult test-without-building
       - name: Screenshots
         if: always()
-        run: xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+        run: |
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+          # Small copies in the log, so they can be viewed without downloading the artifact.
+          python3 - <<'PY'
+          import base64, json, subprocess
+          for t in json.load(open('shots/manifest.json')):
+              for a in t['attachments']:
+                  n = a.get('suggestedHumanReadableName', '')
+                  if not n[:2] in ('0-', '1-', '2-', '3-', '4-'): continue
+                  subprocess.run(['sips', '-Z', '900', '-s', 'format', 'jpeg', '-s', 'formatOptions', '60', 'shots/' + a['exportedFileName'], '--out', 'small.jpg'], capture_output=True)
+                  print('SHOT', n, base64.b64encode(open('small.jpg', 'rb').read()).decode())
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'rest-alert-${{ matrix.os }}', path: shots }
+        with: { name: rest-alert, path: shots }

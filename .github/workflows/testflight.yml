@@ -7,7 +7,7 @@ permissions:
 concurrency: testflight
 jobs:
   upload:
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

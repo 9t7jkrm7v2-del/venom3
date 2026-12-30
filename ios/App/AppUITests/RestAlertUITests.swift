@@ -38,14 +38,24 @@ final class RestAlertUITests: XCTestCase {
         shot("2-permission")
         allow.tap()
 
-        let minus30 = web.buttons["-30s"].firstMatch
-        XCTAssertTrue(minus30.waitForExistence(timeout: 30))
-        minus30.tap() // the pending alert has to move with the timer
+        // Paused time doesn't run out, so a slow machine can't end the timer before we leave the app.
+        web.buttons["⏸ השהה"].firstMatch.tap()
+        let plus30 = web.buttons["+30s"].firstMatch
+        XCTAssertTrue(plus30.waitForExistence(timeout: 30))
+        for _ in 0..<3 { plus30.tap() } // the pending alert has to move with the timer
+        web.buttons["▶ המשך"].firstMatch.tap()
         shot("3-running")
 
         XCUIDevice.shared.press(.home)
-        let banner = springboard.otherElements.matching(NSPredicate(format: "label CONTAINS %@", "המנוחה נגמרה")).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 90), "no alert appeared after leaving the app")
+        let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "המנוחה נגמרה")).firstMatch
+        if !alert.waitForExistence(timeout: 200) {
+            // the banner only stays for a few seconds; the alert itself is kept in Notification Center
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
+            let kept = alert.waitForExistence(timeout: 60)
+            shot("4-notification-center")
+            XCTAssertTrue(kept, "no alert appeared after leaving the app")
+        }
         shot("4-alert")
     }
 }
