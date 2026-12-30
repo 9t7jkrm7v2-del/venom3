@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db } from '../../db/db'
 import type { FoodItem, FoodLog, PlanMeal } from '../../db/types'
-import { useSettings } from '../../db/settings'
+import { useSettings, saveSettings } from '../../db/settings'
 import { addLog, completeMeal, uncompleteMeal, copyDay, patchDay, newMealPlan, newMeal, planTotals } from '../../db/nutrition'
 import { todayKey, addDays, formatKey, timeHM, rangeKeys, weekdayOfKey } from '../../lib/dates'
 import { totals, mean, isNum, dairyAllowedAt, round, type Macros } from '../../lib/calc'
@@ -66,6 +66,35 @@ function MacroRow({ eaten, target }: { eaten: Macros; target: Macros }) {
         )
       })}
     </div>
+  )
+}
+
+/** No menu and no goals yet: say what happens next instead of showing empty targets. */
+function GoalsStart({ hasMenus }: { hasMenus: boolean }) {
+  const { t } = useT()
+  const s = useSettings()
+  const trainee = useIsTrainee()
+  const [g, setG] = useState<{ kcal?: number; protein?: number; waterMl?: number; steps?: number }>({})
+  if (trainee) return (
+    <section className="card p-5 text-center space-y-2">
+      <div className="text-3xl">🍽️</div>
+      <div className="font-bold text-lg">{t('התפריט שלך בדרך', 'Your menu is on its way')}</div>
+      <p className="text-sm text-silver">{t(`${s.cloud?.coachName ?? 'המאמן'} מגדיר לך תפריט ויעדים. ברגע שיישלח, הוא יופיע כאן עם כל הארוחות.`, 'Your coach sets your menu and targets. It appears here once sent.')}</p>
+      <p className="text-xs text-mute">{t('בינתיים אפשר לרשום מה אכלת בכפתור "+" למטה.', 'Meanwhile you can log what you ate below.')}</p>
+    </section>
+  )
+  return (
+    <section className="card p-4 space-y-3">
+      <div><div className="font-bold text-lg">{t('בוא נגדיר יעדים יומיים', 'Set your daily targets')}</div>
+        <p className="text-xs text-mute">{hasMenus ? t('אפשר גם לבחור תפריט ליום בכרטיס למטה, והיעד יילקח ממנו.', 'Or pick a menu for the day below; its targets will be used.') : t('אפשר לשנות אחר כך בהגדרות. תפריט מלא בונים בלשונית "תפריטים".', 'Change later in Settings. Build full menus in the Menus tab.')}</p></div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={t('קלוריות', 'Calories')}><NumInput value={g.kcal} onChange={(v) => setG({ ...g, kcal: v })} decimals={false} /></Field>
+        <Field label={t('חלבון (ג׳)', 'Protein (g)')}><NumInput value={g.protein} onChange={(v) => setG({ ...g, protein: v })} decimals={false} /></Field>
+        <Field label={t('מים (מ״ל)', 'Water (ml)')}><NumInput value={g.waterMl} onChange={(v) => setG({ ...g, waterMl: v })} decimals={false} /></Field>
+        <Field label={t('צעדים', 'Steps')}><NumInput value={g.steps} onChange={(v) => setG({ ...g, steps: v })} decimals={false} /></Field>
+      </div>
+      <Button className="w-full" disabled={!g.kcal} onClick={async () => { await saveSettings({ goals: { ...s.goals, ...g } }); toast(t('היעדים נשמרו ✓', 'Targets saved ✓')) }}>{t('שמור יעדים', 'Save targets')}</Button>
+    </section>
   )
 }
 
@@ -178,7 +207,7 @@ function FoodLogTab() {
         {weekdayOfKey(date) === 6 && <div className="text-[10px] text-mute">{t('שבת — הזנה בדיעבד', 'Shabbat — logged afterwards')}</div>}</div>
       <Button size="sm" variant="ghost" disabled={date >= todayKey()} onClick={() => setDate(addDays(date, 1))}>{lang === 'he' ? '←' : '→'}</Button>
     </div>
-    <section className="card p-4">
+    {!menu && !isNum(s.goals.kcal) ? <GoalsStart hasMenus={plans.some((p) => !p.archived)} /> : <section className="card p-4">
       <div className="flex items-center gap-4">
         <Ring value={eaten.kcal} max={target.kcal} size={96} stroke={9}>
           <div><div className="font-black num leading-none text-lg">{fmt(eaten.kcal)}</div><div className="text-[10px] text-mute num">/ {fmt(target.kcal)} kcal</div></div>
@@ -196,7 +225,7 @@ function FoodLogTab() {
         {planMeals.length > 0 && <span className="num">{doneCount}/{planMeals.length} {t('ארוחות', 'meals')}</span>}
       </div>
       {warnDairy && <div className="text-xs text-warn mt-2">🥩 {warnDairy}</div>}
-    </section>
+    </section>}
     {menu?.coachNotes && <Card title={t('הערות מאמן', 'Coach notes')}><p className="text-sm whitespace-pre-wrap" dir="auto">{menu.coachNotes}</p></Card>}
 
     {planMeals.map((pm) => <MealBlock key={pm.id} meal={pm} name={pm.name} />)}
