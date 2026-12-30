@@ -32,7 +32,7 @@ export function RecipesTab() {
         <TextInput value={edit.name} onChange={(v) => setEdit({ ...edit, name: v })} placeholder={t('שם המתכון', 'Recipe name')} />
         {edit.items.map((i) => <div key={i.id} className="flex justify-between text-sm py-1 border-b border-line"><span>{i.name} {i.grams !== undefined && <span className="num text-mute">{i.grams}g</span>}</span><span className="num text-mute">{fmt(i.kcal)} <button onClick={() => setEdit({ ...edit, items: edit.items.filter((x) => x.id !== i.id) })}>✕</button></span></div>)}
         <Button variant="soft" className="w-full" onClick={() => setPick(true)}>+ {t('מרכיב', 'Ingredient')}</Button>
-        <div className="text-xs text-mute num ltr text-start">Σ {fmt(tot?.kcal)} kcal · P {fmt(tot?.protein)} · C {fmt(tot?.carbs)} · F {fmt(tot?.fat)}</div>
+        <div className="text-xs text-mute num ltr text-start rtl:text-right">Σ {fmt(tot?.kcal)} kcal · P {fmt(tot?.protein)} · C {fmt(tot?.carbs)} · F {fmt(tot?.fat)}</div>
         <div className="grid grid-cols-2 gap-2">
           <Field label={t('משקל סופי אחרי בישול (ג׳)', 'Final cooked weight (g)')}><NumInput value={edit.totalCookedG} onChange={(v) => setEdit({ ...edit, totalCookedG: v })} /></Field>
           <Field label={t('מספר מנות', 'Servings')}><NumInput value={edit.servings} onChange={(v) => setEdit({ ...edit, servings: v })} /></Field>

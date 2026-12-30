@@ -64,7 +64,7 @@ function Row({ x, onClick, action }: { x: LibraryExercise; onClick: () => void; 
       <button onClick={onClick} className="flex-1 min-w-0 text-start">
         <div className="font-semibold text-start truncate" dir="auto">{x.favorite && '⭐ '}{he && x.nameHe ? x.nameHe : x.name}</div>
         <div className="text-xs text-mute truncate">{x.nameHe && <span className="ltr inline-block">{he ? x.name : x.nameHe}</span>}{x.nameHe && ' · '}{muscleLabel(x.muscle, lang)}{x.equipment && ` · ${equipLabel(x.equipment, lang)}`}</div>
-        <div className="text-[11px] text-silver num ltr text-start">{libSummary(x)}</div>
+        <div className="text-[11px] text-silver num ltr text-start rtl:text-right">{libSummary(x)}</div>
       </button>
       {action}
     </div>

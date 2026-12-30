@@ -47,7 +47,7 @@ export function SwapPanel({ item, onReplace, onToggleSaved }: { item: FoodItem; 
       <div key={f.id} className="flex items-center gap-2 py-2.5 border-b border-line last:border-0">
         <button disabled={!n} onClick={() => n && onReplace({ ...n, id: uid() })} className="flex-1 min-w-0 text-start disabled:opacity-40">
           <div className="text-sm truncate" dir="auto">{saved.has(f.id) && '⭐ '}{f.name} <span className="text-[10px]">{KOSHER_LABEL[f.kosher].icon}</span></div>
-          <div className="text-[11px] num ltr text-start flex gap-2 flex-wrap">{n ? <><b className="text-neon text-sm">{fmt(g)}g</b>{diffs}</> : <span className="text-mute">{t('אין נתון להשוואה', 'no value to match')}</span>}</div>
+          <div className="text-[11px] num ltr text-start rtl:text-right flex gap-2 flex-wrap">{n ? <><b className="text-neon text-sm">{fmt(g)}g</b>{diffs}</> : <span className="text-mute">{t('אין נתון להשוואה', 'no value to match')}</span>}</div>
         </button>
         {onToggleSaved && <button className={cx('px-2 text-lg', saved.has(f.id) ? 'text-amber-400' : 'text-mute')} aria-label={t('שמור כתחליף', 'Save as substitute')} onClick={() => onToggleSaved(f.id)}>★</button>}
       </div>
@@ -58,7 +58,7 @@ export function SwapPanel({ item, onReplace, onToggleSaved }: { item: FoodItem; 
     <div className="space-y-2">
       <div className="rounded-xl bg-surface-2 p-3 text-sm">
         <div className="font-semibold" dir="auto">{item.name} · <span className="num">{item.grams !== undefined ? `${fmt(item.grams)}g` : item.servings !== undefined ? `×${fmt(item.servings, 2)}` : ''}</span></div>
-        <div className="text-xs text-mute num ltr text-start">{fmt(item.kcal)} kcal · P {fmt(item.protein, 1)} · C {fmt(item.carbs, 1)} · F {fmt(item.fat, 1)}</div>
+        <div className="text-xs text-mute num ltr text-start rtl:text-right">{fmt(item.kcal)} kcal · P {fmt(item.protein, 1)} · C {fmt(item.carbs, 1)} · F {fmt(item.fat, 1)}</div>
       </div>
       <div className="text-xs text-mute">{t('התאמה לפי:', 'Match by:')}</div>
       <div className="flex gap-1.5 flex-wrap">

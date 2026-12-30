@@ -41,11 +41,18 @@ export default function Evolve() {
       <div className="px-4 pb-3">
         <section className="card p-4 flex items-center gap-4">
           <button onClick={() => nav('/profile')} aria-label={t('פרופיל', 'Profile')}><Avatar size={76} /></button>
-          <div className="flex-1 grid grid-cols-2 gap-x-3 gap-y-2">
-            <div><div className="text-[10px] text-mute uppercase tracking-wider">{t('משקל נוכחי', 'Current')}</div><div className="text-2xl font-black num ltr text-start">{fmt(unit.show(cur), 1)}<span className="text-xs text-mute ms-1">{unit.label}</span></div></div>
-            <div><div className="text-[10px] text-mute uppercase tracking-wider">{t('% שומן אחרון', 'Last BF %')}</div><div className="text-2xl font-black num">{fmt(bf, 1)}{isNum(bf) && <span className="text-xs text-mute">%</span>}</div></div>
-            <div><div className="text-[10px] text-mute uppercase tracking-wider">{t('שינוי שבועי', 'Weekly')}</div><div className={cx('font-bold num ltr text-start', weekly === undefined && 'text-mute')}>{sign(weekly)}</div></div>
-            <div><div className="text-[10px] text-mute uppercase tracking-wider">{t('שינוי מצטבר', 'Total')}</div><div className={cx('font-bold num ltr text-start', total === undefined && 'text-mute')}>{sign(total)}</div></div>
+          <div className="flex-1 grid grid-cols-2 gap-x-3 gap-y-3">
+            {([
+              [t('משקל נוכחי', 'Current'), fmt(unit.show(cur), 1), isNum(cur) ? unit.label : '', true],
+              [t('משקל יעד', 'Target'), fmt(unit.show(s.profile.targetWeightKg), 1), isNum(s.profile.targetWeightKg) ? unit.label : '', false],
+              [t('שינוי שבועי', 'Weekly change'), sign(weekly), weekly !== undefined ? unit.label : '', false],
+              [t('שינוי מההתחלה', 'Since start'), sign(total), total !== undefined ? unit.label : '', false],
+              [t('% שומן אחרון', 'Last BF %'), fmt(bf, 1), isNum(bf) ? '%' : '', false],
+            ] as [string, string, string, boolean][]).map(([label, v, u, big]) => (
+              <div key={label} className="min-w-0">
+                <div className="text-[11px] text-mute">{label}</div>
+                <div className={cx('num ltr inline-block whitespace-nowrap', big ? 'text-2xl font-black' : 'text-lg font-bold', v === '—' && 'text-mute')}>{v}{u && <span className="text-xs text-mute ms-1">{u}</span>}</div>
+              </div>))}
           </div>
         </section>
       </div>

@@ -137,7 +137,7 @@ function FoodLogTab() {
           ) : <span className="size-10 shrink-0 rounded-full grid place-items-center bg-surface-2 text-mute"><Icon name="plus" className="size-4" /></span>}
           <button className="flex-1 min-w-0 text-start" onClick={() => setOpenMeals((o) => ({ ...o, [key]: !isOpen }))}>
             <div className="font-bold truncate">{name}{meal?.time && <span className="text-xs text-mute ms-2 num">{meal.time}</span>}</div>
-            <div className="text-xs text-mute num ltr text-start truncate">{ml.length ? `${fmt(mt.kcal)}` : '—'}{pt && ` / ${fmt(pt.kcal)}`} kcal · P {fmt(ml.length ? mt.protein : pt?.protein)} · C {fmt(ml.length ? mt.carbs : pt?.carbs)} · F {fmt(ml.length ? mt.fat : pt?.fat)}</div>
+            <div className="text-xs text-mute num ltr text-start rtl:text-right truncate">{ml.length ? `${fmt(mt.kcal)}` : '—'}{pt && ` / ${fmt(pt.kcal)}`} kcal · P {fmt(ml.length ? mt.protein : pt?.protein)} · C {fmt(ml.length ? mt.carbs : pt?.carbs)} · F {fmt(ml.length ? mt.fat : pt?.fat)}</div>
           </button>
           <button onClick={() => setOpenMeals((o) => ({ ...o, [key]: !isOpen }))} aria-label="toggle"><Icon name="chevron" className={cx('size-5 text-mute transition', isOpen ? 'rotate-90' : 'rtl:rotate-180')} /></button>
         </div>
@@ -314,7 +314,7 @@ function MenusTab() {
       <Card key={p.id} onClick={() => nav(`/fuel/menu/${p.id}`)} className={cx(p.archived && 'opacity-50')}>
         <div className="flex justify-between"><div className="font-bold">{p.name}</div><span className="text-xs text-mute">{TYPES[p.type]}</span></div>
         <div className="text-xs text-mute num mt-1 ltr text-start">{t('יעד', 'Target')}: {fmt(p.kcal)} kcal · P {fmt(p.protein)} · C {fmt(p.carbs)} · F {fmt(p.fat)}</div>
-        <div className="text-xs text-mute num ltr text-start">{t('בפועל בתפריט', 'Menu sum')}: {fmt(tot.kcal)} kcal · P {fmt(tot.protein)} · C {fmt(tot.carbs)} · F {fmt(tot.fat)} · {p.meals.length} {t('ארוחות', 'meals')}</div>
+        <div className="text-xs text-mute num ltr text-start rtl:text-right">{t('בפועל בתפריט', 'Menu sum')}: {fmt(tot.kcal)} kcal · P {fmt(tot.protein)} · C {fmt(tot.carbs)} · F {fmt(tot.fat)} · {p.meals.length} {t('ארוחות', 'meals')}</div>
       </Card>) })}
   </>)
 }

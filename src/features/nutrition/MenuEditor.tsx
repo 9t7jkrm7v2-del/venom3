@@ -58,7 +58,7 @@ export default function MenuEditor() {
               <Field key={k} label={{ kcal: t('קלוריות', 'kcal'), protein: t('חלבון', 'P'), carbs: t('פחמ׳', 'C'), fat: t('שומן', 'F') }[k]}><NumInput value={p[k]} onChange={(v) => up((x) => ({ ...x, [k]: v }))} /></Field>
             ))}
           </div>
-          <div className="text-xs text-mute mt-2 num ltr text-start">{t('סכום הארוחות', 'Meals sum')}: {fmt(tot.kcal)} kcal · P {fmt(tot.protein)} · C {fmt(tot.carbs)} · F {fmt(tot.fat)}
+          <div className="text-xs text-mute mt-2 num ltr text-start rtl:text-right">{t('סכום הארוחות', 'Meals sum')}: {fmt(tot.kcal)} kcal · P {fmt(tot.protein)} · C {fmt(tot.carbs)} · F {fmt(tot.fat)}
             {isNum(diff(tot.kcal, p.kcal)) && <span className={cx('ms-2', Math.abs(diff(tot.kcal, p.kcal)!) > 50 ? 'text-warn' : 'text-ok')}>({diff(tot.kcal, p.kcal)! > 0 ? '+' : ''}{fmt(diff(tot.kcal, p.kcal))})</span>}</div>
           <Field label={t('הערות מהמאמן', 'Coach notes')} className="mt-3"><TextArea value={p.coachNotes} onChange={(v) => up((x) => ({ ...x, coachNotes: v }))} dir="auto" /></Field>
         </Card>
@@ -81,7 +81,7 @@ export default function MenuEditor() {
                   <div className="flex items-center gap-2">
                     <button className="flex-1 min-w-0 text-start" onClick={() => setEditItem({ mealId: m.id, item: i })}>
                       <div className="text-sm truncate" dir="auto">{i.name}{i.alternatives?.length ? <span className="text-[10px] text-neon ms-1">⇄{i.alternatives.length}</span> : null}</div>
-                      <div className="text-[11px] text-mute num ltr text-start">{fmt(i.kcal)} kcal · P {fmt(i.protein, 1)} · C {fmt(i.carbs, 1)} · F {fmt(i.fat, 1)}</div>
+                      <div className="text-[11px] text-mute num ltr text-start rtl:text-right">{fmt(i.kcal)} kcal · P {fmt(i.protein, 1)} · C {fmt(i.carbs, 1)} · F {fmt(i.fat, 1)}</div>
                     </button>
                     <NumInput aria-label={t('כמות', 'Amount')} className="!w-[4.5rem] !py-1.5 !px-1 text-center text-sm" value={i.grams ?? i.servings} onChange={(v) => v !== undefined && v > 0 && upItem(i.id, (z) => rescaleItem(z, z.grams !== undefined || z.servings === undefined ? { grams: v } : { servings: v }))} />
                     <span className="text-[10px] text-mute w-3">{i.grams !== undefined || i.servings === undefined ? 'g' : '×'}</span>
