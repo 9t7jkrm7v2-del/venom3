@@ -27,6 +27,7 @@ export default function Home() {
   const { t, lang } = useT()
   const s = useSettings()
   const nav = useNavigate()
+  const replyNew = useLiveQuery(() => db.checkins.filter((c) => !!c.coachReplyNew).count(), []) ?? 0
   const unit = useUnit()
   const trainee = useIsTrainee()
   const tools = useTools()
@@ -112,6 +113,14 @@ export default function Home() {
 
       <div className="relative z-10 px-4 space-y-3 -mt-2">
         {inShabbatWindow(s.shabbat, new Date(now)) && <div className="card p-3 text-sm">🕯️ {t('שבת שלום — התזכורות מושתקות.', 'Shabbat mode — reminders paused.')}</div>}
+
+        {replyNew > 0 && (
+          <button onClick={() => nav('/more/checkin')} className="gate-card w-full text-start p-4 flex items-center gap-3 animate-rise border-neon/60">
+            <span className="size-11 rounded-2xl grid place-items-center bg-venom/25 text-neon shrink-0"><Icon name="clipboard" className="size-6" /></span>
+            <span className="flex-1 min-w-0"><span className="block font-bold">{t('קיבלת תגובה מהמאמן', 'Your coach replied')}</span><span className="block text-xs text-mute">{t('לחץ כדי לקרוא את התגובה לצ׳ק אין.', 'Tap to read the reply to your check-in.')}</span></span>
+            <Icon name="chevron" className="size-5 text-mute rtl:rotate-180" />
+          </button>
+        )}
 
         {ciDay && !ciSent && (
           <button onClick={() => nav('/more/checkin')} className="gate-card w-full text-start p-4 flex items-center gap-3 animate-rise border-venom/60">

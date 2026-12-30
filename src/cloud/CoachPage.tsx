@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { useSettings } from '../db/settings'
@@ -16,7 +16,7 @@ import { IntakeCard } from './IntakeCard'
 import { CheckInReport, weightKg, type TraineeData } from './CheckInReport'
 import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Supplement, SuppSlot, Cardio } from '../db/types'
 import { cloud } from './client'
-import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess, fetchOnboarding, type OnboardingRow } from './sync'
+import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess, fetchOnboarding, type OnboardingRow, clientCards, saveClientCard, checkinReplies, saveReply, type ClientCard, type ClientStatus, type CheckinReply } from './sync'
 import { useExName } from '../lib/exName'
 import { joinUrl, whatsappUrl, inviteMessage, mailtoUrl, waPhone } from './invite'
 
@@ -30,9 +30,12 @@ export function CoachPage() {
   const { t } = useT()
   const nav = useNavigate()
   const me = useCoach()
-  const [list, setList] = useState<(TraineeRow & { w?: number; lastW?: string; lastS?: string; lastC?: string; until?: string | null })[] | null>(null)
+  const [list, setList] = useState<Row[] | null>(null)
   const [code, setCode] = useState<string>()
   const [err, setErr] = useState('')
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [hasCards, setHasCards] = useState(false)
   useEffect(() => {
     if (!me) return
     void (async () => {
@@ -42,14 +45,13 @@ export function CoachPage() {
         if (aal?.currentLevel !== 'aal2') { setErr(t('לגישת מאמן צריך להשלים אימות דו-שלבי: פרופיל ← חשבון וסנכרון.', 'Coach access needs two-step verification: Profile → Account.')); setList([]); return }
         const tr = await myTrainees(sb, me.userId)
         const since = addDays(todayKey(), -60)
+        const [cards, replies, acc] = await Promise.all([clientCards(sb), checkinReplies(sb, tr.map((x) => x.id)), traineeAccessUntil(sb, tr.map((x) => x.id))])
+        setHasCards(cards !== null && replies !== null)
         const rows = await Promise.all(tr.map(async (x) => {
           const r = await traineeRecords(sb, x.id, ['weights', 'sessions', 'checkins'], since)
-          const ws = r.filter((y) => y.tbl === 'weights').map((y) => y.data as unknown as BodyWeight).sort((a, b) => a.date.localeCompare(b.date))
-          const last = (tbl: string) => r.filter((y) => y.tbl === tbl).map((y) => String(y.data.date)).sort().at(-1)
-          return { ...x, w: ws.at(-1)?.kg, lastW: ws.at(-1)?.date, lastS: last('sessions'), lastC: last('checkins') }
+          return summarize(x, r, cards?.[x.id], replies?.filter((y) => y.trainee_id === x.id) ?? (replies === null ? null : []), acc?.[x.id] ?? null)
         }))
-        const acc = await traineeAccessUntil(sb, tr.map((x) => x.id))
-        setList(rows.map((x) => ({ ...x, until: acc?.[x.id] ?? null })))
+        setList(rows)
       } catch (e) { setErr((e as Error).message); setList([]) }
     })()
   }, [me?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,6 +64,9 @@ export function CoachPage() {
     <div>
       <PageHeader title={t('המתאמנים שלי', 'My trainees')} />
       <div className="px-4 space-y-3">
+        {err && <Card><div className="text-sm text-warn">{err}</div>{err.includes('אימות') && <Button className="w-full mt-2" onClick={() => nav('/profile')}>{t('לפרופיל', 'Go to profile')}</Button>}</Card>}
+        {list === null ? <div className="text-center text-mute py-6">…</div> : !list.length ? <Empty>{t('עוד אין מתאמנים. שלח הזמנה בוואטסאפ או במייל.', 'No trainees yet. Send an invite by WhatsApp or email.')}</Empty>
+          : <TraineeList list={list} q={q} setQ={setQ} filter={filter} setFilter={setFilter} hasCards={hasCards} />}
         <InviteCard coachId={me.userId} coachName={me.name} />
         <Card>
           <Button variant="soft" className="w-full" onClick={async () => { try { setCode(await createInvite(await cloud(), me.userId)) } catch (e) { toast((e as Error).message, 'err') } }}>🔑 {t('או: קוד הזמנה', 'Or: invite code')}</Button>
@@ -71,21 +76,132 @@ export function CoachPage() {
             <Button variant="soft" onClick={() => share(code)}>{t('שתף / העתק', 'Share / copy')}</Button>
           </div>}
         </Card>
-        {err && <Card><div className="text-sm text-warn">{err}</div>{err.includes('אימות') && <Button className="w-full mt-2" onClick={() => nav('/profile')}>{t('לפרופיל', 'Go to profile')}</Button>}</Card>}
-        {list === null ? <div className="text-center text-mute py-6">…</div> : !list.length ? <Empty>{t('עוד אין מתאמנים. שלח הזמנה בוואטסאפ או במייל.', 'No trainees yet. Send an invite by WhatsApp or email.')}</Empty>
-          : list.map((x) => (
-            <Card key={x.id} onClick={() => nav(`/coach/${x.id}`)}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0"><div className="font-bold text-lg truncate" dir="auto">{x.display_name || t('מתאמן', 'Trainee')}</div><AccessBadge until={x.until} /></div>
-                {x.w !== undefined && <div className="num font-black ltr">{fmt(x.w, 1)}<span className="text-xs text-mute"> kg</span></div>}
-              </div>
-              <div className="text-xs text-mute mt-1 num">
-                {t('אימון אחרון', 'Last workout')}: {x.lastS ? shortDate(x.lastS) : '—'} · {t('שקילה', 'Weigh-in')}: {x.lastW ? shortDate(x.lastW) : '—'} · {t('צ׳ק אין', 'Check-in')}: {x.lastC ? shortDate(x.lastC) : '—'}
-              </div>
-            </Card>
-          ))}
       </div>
     </div>
+  )
+}
+
+type Row = TraineeRow & {
+  w?: number; lastW?: string; trend?: number; lastS?: string; lastC?: string; week: number; until: string | null
+  status: ClientStatus; pending: { id: string; date: string; kind?: string }[] | null
+}
+type Filter = 'all' | 'pending' | ClientStatus
+const STATUS_LABEL: Record<ClientStatus, [string, string]> = { active: ['פעיל', 'Active'], paused: ['מושהה', 'Paused'], ended: ['סיים', 'Ended'] }
+const STATUS_CLS: Record<ClientStatus, string> = { active: 'bg-emerald-400/15 text-emerald-300', paused: 'bg-warn/20 text-warn', ended: 'bg-surface-2 text-mute' }
+
+/** one trainee's line on the dashboard, from their recent records */
+export function summarize(x: TraineeRow, r: { tbl: string; data: Record<string, unknown> }[], card: ClientCard | undefined, replies: CheckinReply[] | null, until: string | null): Row {
+  const ws = r.filter((y) => y.tbl === 'weights').map((y) => y.data as unknown as BodyWeight).sort((a, b) => a.date.localeCompare(b.date))
+  const last = ws.at(-1)
+  const ref = last && [...ws].reverse().find((w) => w.date <= addDays(last.date, -6))
+  const sessions = r.filter((y) => y.tbl === 'sessions').map((y) => String(y.data.date))
+  const cks = r.filter((y) => y.tbl === 'checkins').map((y) => y.data as unknown as CheckIn)
+  const replied = new Set((replies ?? []).map((y) => y.checkin_id))
+  return {
+    ...x, w: last?.kg, lastW: last?.date, trend: last && ref ? Math.round((last.kg - ref.kg) * 10) / 10 : undefined,
+    lastS: sessions.sort().at(-1), lastC: cks.map((c) => c.date).sort().at(-1), week: sessions.filter((d) => d > addDays(todayKey(), -7)).length, until,
+    status: card?.status ?? 'active',
+    pending: replies === null ? null : cks.filter((c) => c.status === 'sent' && !replied.has(c.id)).sort((a, b) => b.date.localeCompare(a.date)).map((c) => ({ id: c.id, date: c.date, kind: c.kind })),
+  }
+}
+
+function StatusBadge({ s }: { s: ClientStatus }) {
+  const { t } = useT()
+  if (s === 'active') return null
+  return <span className={cx('shrink-0 text-[11px] px-2 py-0.5 rounded-full', STATUS_CLS[s])}>{t(...STATUS_LABEL[s])}</span>
+}
+
+function TraineeList({ list, q, setQ, filter, setFilter, hasCards }: { list: Row[]; q: string; setQ: (v: string) => void; filter: Filter; setFilter: (f: Filter) => void; hasCards: boolean }) {
+  const { t } = useT()
+  const nav = useNavigate()
+  const inbox = list.filter((x) => x.status !== 'ended').flatMap((x) => (x.pending ?? []).map((c) => ({ ...c, who: x }))).sort((a, b) => b.date.localeCompare(a.date))
+  const count = (f: Filter) => list.filter((x) => (f === 'all' ? true : f === 'pending' ? !!x.pending?.length : x.status === f)).length
+  const shown = list
+    .filter((x) => !q.trim() || (x.display_name ?? '').toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((x) => (filter === 'all' ? true : filter === 'pending' ? !!x.pending?.length : x.status === filter))
+    .sort((a, b) => (a.status === 'ended' ? 1 : 0) - (b.status === 'ended' ? 1 : 0) || (b.pending?.length ?? 0) - (a.pending?.length ?? 0) || (a.display_name ?? '').localeCompare(b.display_name ?? ''))
+  const chips: [Filter, string][] = [['all', t('הכול', 'All')], ...(hasCards ? [['pending', t('ממתינים לתגובה', 'Awaiting reply')], ['active', t('פעילים', 'Active')], ['paused', t('מושהים', 'Paused')], ['ended', t('סיימו', 'Ended')]] as [Filter, string][] : [])]
+  return (<>
+    {hasCards && <Card title={t('צ׳ק אינים שממתינים לתגובה', 'Check-ins awaiting your reply')}>
+      {!inbox.length ? <div className="text-sm text-mute">{t('אין צ׳ק אינים שממתינים. הכול טופל ✓', 'Nothing waiting. All done ✓')}</div>
+        : inbox.slice(0, 8).map((c) => (
+          <button key={c.who.id + c.id} onClick={() => nav(`/coach/${c.who.id}?c=${encodeURIComponent(c.id)}`)} className="w-full flex items-center justify-between gap-2 py-2 border-b border-line last:border-0 text-start">
+            <span className="min-w-0 truncate"><b dir="auto">{c.who.display_name || t('מתאמן', 'Trainee')}</b> <span className="text-xs text-mute">· {c.kind === 'daily' ? t('יומי', 'daily') : t('שבועי', 'weekly')} · <span className="num">{shortDate(c.date)}</span></span></span>
+            <span className="text-xs text-neon shrink-0">{t('להגיב', 'Reply')} ›</span>
+          </button>))}
+      {inbox.length > 8 && <div className="text-[11px] text-mute mt-1">{t(`ועוד ${inbox.length - 8}`, `and ${inbox.length - 8} more`)}</div>}
+    </Card>}
+    <input className="field w-full" dir="auto" placeholder={t('חיפוש מתאמן', 'Search trainee')} value={q} onChange={(e) => setQ(e.target.value)} />
+    <div className="flex gap-2 overflow-x-auto pb-1">
+      {chips.map(([k, l]) => <button key={k} onClick={() => setFilter(k)} className={cx('px-3 py-1.5 rounded-full text-xs whitespace-nowrap border', filter === k ? 'bg-venom/25 border-venom text-white' : 'border-line text-mute')}>{l} <span className="num">({count(k)})</span></button>)}
+    </div>
+    {!shown.length && <Empty>{t('אין מתאמנים שמתאימים לחיפוש.', 'No trainees match.')}</Empty>}
+    {shown.map((x) => (
+      <Card key={x.id} onClick={() => nav(`/coach/${x.id}`)} className={x.status === 'ended' ? 'opacity-60' : ''}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0"><div className="font-bold text-lg truncate" dir="auto">{x.display_name || t('מתאמן', 'Trainee')}</div><StatusBadge s={x.status} /><AccessBadge until={x.until} />{!!x.pending?.length && <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-venom/30 text-neon num">{x.pending.length} {t('צ׳ק אין', 'check-in')}</span>}</div>
+          {x.w !== undefined && <div className="num font-black ltr text-end">{fmt(x.w, 1)}<span className="text-xs text-mute"> kg</span>{x.trend !== undefined && <div className={cx('text-[11px] font-semibold', x.trend < 0 ? 'text-ok' : x.trend > 0 ? 'text-neon' : 'text-mute')}>{x.trend > 0 ? '+' : ''}{fmt(x.trend, 1)} / {t('שבוע', 'wk')}</div>}</div>}
+        </div>
+        <div className="text-xs text-mute mt-1 num">
+          {t('אימונים השבוע', 'Workouts this week')}: {x.week} · {t('אימון אחרון', 'Last workout')}: {x.lastS ? shortDate(x.lastS) : '—'} · {t('צ׳ק אין', 'Check-in')}: {x.lastC ? shortDate(x.lastC) : '—'}
+        </div>
+      </Card>
+    ))}
+  </>)
+}
+
+/** coach only: coaching status + private notes. The trainee can never see this (enforced on the server). */
+function ClientCardEditor({ coachId, traineeId }: { coachId: string; traineeId: string }) {
+  const { t } = useT()
+  const [card, setCard] = useState<ClientCard | null | undefined>(undefined)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void cloud().then(clientCards).then((m) => { const c = m ? m[traineeId] ?? { trainee_id: traineeId, status: 'active' as const, note: '' } : null; setCard(c); setNote(c?.note ?? '') }) }, [traineeId])
+  if (card === undefined) return null
+  if (card === null) return <Card title={t('סטטוס והערות פרטיות', 'Status & private notes')}><div className="text-sm text-mute">{t('השרת עוד לא עודכן לסטטוס והערות.', 'The server does not support notes yet.')}</div></Card>
+  const save = async (patch: Partial<Pick<ClientCard, 'status' | 'note'>>, msg: string) => {
+    setBusy(true)
+    try { await saveClientCard(await cloud(), coachId, traineeId, { status: card.status, note: card.note, ...patch }); setCard({ ...card, ...patch }); toast(msg) } catch (e) { toast((e as Error).message, 'err') }
+    setBusy(false)
+  }
+  return (
+    <Card title={t('סטטוס והערות פרטיות', 'Status & private notes')}>
+      <div className="grid grid-cols-3 gap-2">
+        {(['active', 'paused', 'ended'] as const).map((k) => <button key={k} disabled={busy} onClick={() => k !== card.status && save({ status: k }, t(`סטטוס: ${STATUS_LABEL[k][0]}`, `Status: ${STATUS_LABEL[k][1]}`))} className={cx('py-2 rounded-xl text-sm font-semibold border', card.status === k ? 'bg-venom/25 border-venom text-white' : 'border-line text-mute')}>{t(...STATUS_LABEL[k])}</button>)}
+      </div>
+      <TextAreaRaw value={note} onChange={setNote} placeholder={t('הערות שרק אתה רואה: פציעות, העדפות, מה סוכם…', 'Notes only you can see: injuries, preferences, agreements…')} />
+      <div className="flex items-center justify-between gap-2 mt-2">
+        <span className="text-[11px] text-mute">🔒 {t('המתאמן לא רואה את ההערות. נאכף בשרת.', 'The trainee never sees these. Enforced on the server.')}</span>
+        <Button size="sm" disabled={busy || note === card.note} onClick={() => save({ note }, t('ההערות נשמרו', 'Notes saved'))}>{t('שמור', 'Save')}</Button>
+      </div>
+    </Card>
+  )
+}
+
+function TextAreaRaw({ value, onChange, placeholder, rows = 4 }: { value: string; onChange: (v: string) => void; placeholder?: string; rows?: number }) {
+  return <textarea className="field w-full mt-3 min-h-24" dir="auto" rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+}
+
+/** coach's reply to one check-in; the trainee sees it as "Coach replied" */
+function ReplyBox({ coachId, traineeId, checkinId, reply, onSaved }: { coachId: string; traineeId: string; checkinId: string; reply?: CheckinReply; onSaved: (r: CheckinReply) => void }) {
+  const { t } = useT()
+  const [body, setBody] = useState(reply?.body ?? '')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setBody(reply?.body ?? ''), [checkinId, reply?.body])
+  const send = async () => {
+    setBusy(true)
+    try { await saveReply(await cloud(), coachId, traineeId, checkinId, body); onSaved({ trainee_id: traineeId, checkin_id: checkinId, body: body.trim(), read_at: null, updated_at: new Date().toISOString() }); toast(reply ? t('התגובה עודכנה ✓', 'Reply updated ✓') : t('התגובה נשלחה ✓', 'Reply sent ✓')) } catch (e) { toast((e as Error).message, 'err') }
+    setBusy(false)
+  }
+  return (
+    <Card title={t('התגובה שלך', 'Your reply')} className="mt-3">
+      {reply && <div className="text-[11px] text-mute mb-1">{reply.read_at ? `✓ ${t('המתאמן קרא', 'Read by trainee')}` : t('נשלח, עוד לא נקרא', 'Sent, not read yet')}</div>}
+      <TextAreaRaw value={body} onChange={setBody} placeholder={t('מה עבד, מה משנים לשבוע הבא…', 'What worked, what changes next week…')} />
+      <div className="flex items-center justify-between gap-2 mt-2">
+        <span className={cx('text-[11px] num', body.length > 4000 ? 'text-bad' : 'text-mute')}>{body.length}/4000</span>
+        <Button size="sm" disabled={busy || !body.trim() || body.length > 4000 || body.trim() === reply?.body} onClick={send}>{reply ? t('עדכן תגובה', 'Update reply') : t('שלח תגובה', 'Send reply')}</Button>
+      </div>
+    </Card>
   )
 }
 
@@ -231,7 +347,9 @@ export function TraineePage() {
   const [q, setQ] = useState('')
   const [name, setName] = useState('')
   const [tab, setTab] = useState<'summary' | 'workouts' | 'food' | 'checkins' | 'plan'>('summary')
-  const [openC, setOpenC] = useState<string | null>(null)
+  const [sp] = useSearchParams()
+  const [openC, setOpenC] = useState<string | null>(sp.get('c'))
+  const [replies, setReplies] = useState<CheckinReply[] | null>(null)
   const [intake, setIntake] = useState<OnboardingRow | null | undefined>(undefined)
   const programs = useLiveQuery(() => db.programs.filter((p) => !p.archived).toArray(), []) ?? []
   const menus = useLiveQuery(() => db.mealPlans.filter((p) => !p.archived).toArray(), []) ?? []
@@ -242,8 +360,11 @@ export function TraineePage() {
     setRecs(await traineeRecords(sb, id, ['weights', 'sessions', 'sets', 'foodLogs', 'days', 'checkins', 'cardio'], addDays(todayKey(), -120)))
     setAssigned(await assignedContent(sb, id))
     setIntake(await fetchOnboarding(sb, id).catch(() => undefined))
+    setReplies(await checkinReplies(sb, [id]))
   }
   useEffect(() => { if (me) load().catch((e) => toast((e as Error).message, 'err')) }, [id, me?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sp.get('c')) setTab('checkins') }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const replyOf = (cid: string) => replies?.find((r) => r.checkin_id === cid)
 
   const d = useMemo(() => {
     const of = <T,>(tbl: string) => (recs ?? []).filter((r) => r.tbl === tbl).map((r) => r.data as unknown as T)
@@ -274,6 +395,7 @@ export function TraineePage() {
       </div>
       <div className="px-4 space-y-3">
         {recs === null && <div className="text-center text-mute py-6">…</div>}
+        {tab === 'summary' && <ClientCardEditor coachId={me.userId} traineeId={id} />}
         {tab === 'summary' && <AccessCard traineeId={id} />}
         {tab === 'summary' && <IntakeCard row={intake} />}
         {recs && tab === 'summary' && (<>
@@ -307,7 +429,7 @@ export function TraineePage() {
               <span className="size-11 rounded-2xl grid place-items-center bg-venom/15 text-neon shrink-0"><Icon name="clipboard" className="size-5" /></span>
               <span className="flex-1 min-w-0">
                 <b className="block">{c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · <span className="num">{shortDate(c.date)}</span></b>
-                <span className="text-xs text-mute">{c.status === 'sent' ? t('נשלח', 'sent') : t('טיוטה', 'draft')}{kg !== undefined && <> · <span className="num ltr inline-block">{fmt(kg, 1)} kg</span>{pk !== undefined && <span className={cx('num ltr inline-block ms-1', kg - pk < 0 ? 'text-ok' : kg - pk > 0 ? 'text-neon' : '')}>({kg - pk > 0 ? '+' : ''}{fmt(Math.round((kg - pk) * 10) / 10, 1)})</span>}</>}</span>
+                <span className="text-xs text-mute">{c.status !== 'sent' ? t('טיוטה', 'draft') : replies === null ? t('נשלח', 'sent') : replyOf(c.id) ? <span className="text-ok">✓ {t('הגבת', 'Replied')}</span> : <span className="text-neon">{t('ממתין לתגובה', 'Awaiting reply')}</span>}{kg !== undefined && <> · <span className="num ltr inline-block">{fmt(kg, 1)} kg</span>{pk !== undefined && <span className={cx('num ltr inline-block ms-1', kg - pk < 0 ? 'text-ok' : kg - pk > 0 ? 'text-neon' : '')}>({kg - pk > 0 ? '+' : ''}{fmt(Math.round((kg - pk) * 10) / 10, 1)})</span>}</>}</span>
               </span>
               <Icon name="chevron" className="size-4 text-mute rtl:rotate-180" />
             </button>)
@@ -315,6 +437,7 @@ export function TraineePage() {
         {(() => { const c = d.checkins.find((x) => x.id === openC); return (
           <Sheet open={!!c} onClose={() => setOpenC(null)} wide title={c ? `${c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · ${shortDate(c.date)}` : ''}>
             {c && <CheckInReport c={c} data={d.report} />}
+            {c && replies !== null && c.status === 'sent' && <ReplyBox coachId={me.userId} traineeId={id} checkinId={c.id} reply={replyOf(c.id)} onSaved={(r) => setReplies([...(replies ?? []).filter((x) => x.checkin_id !== r.checkin_id), r])} />}
             {c && <details className="mt-3"><summary className="text-xs text-mute py-2 cursor-pointer">{t('הטקסט המלא כפי שנשלח', 'Full text as sent')}</summary><pre className="whitespace-pre-wrap text-xs text-silver mt-1 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre></details>}
           </Sheet>) })()}
         {tab === 'plan' && (<>

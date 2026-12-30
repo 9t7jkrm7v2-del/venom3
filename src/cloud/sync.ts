@@ -4,6 +4,7 @@ import { getSettings, saveSettings } from '../db/settings'
 import { withBypass, setRoleFromServer } from '../db/role'
 import type { Settings } from '../db/types'
 import { syncLibrary } from './library'
+import { cloud } from './client'
 
 /** What a trainee logs (pushed up, read by the coach). Body photos are deliberately not here. */
 export const TRAINEE_TABLES = ['sessions', 'sets', 'foodLogs', 'days', 'weights', 'measurements', 'cardio', 'recovery', 'checkins'] as const
@@ -192,6 +193,7 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     const pushed = mayPush ? await pushOutbox(sb, user.id, { coach: info.role === 'coach' }) : 0
     let pulled = mayPush ? await pullOwnRecords(sb, user.id) : 0
     if (info.coachId) {
+      pulled += await pullReplies(sb, user.id).catch(() => 0)
       const r = await pullCoachContent(sb, user.id, info.lastPull)
       pulled += r.n
       if (r.last) await saveSettings({ cloud: { ...info, lastPull: r.last, lastPush: Date.now() } })
@@ -304,4 +306,56 @@ export async function fetchOnboarding(sb: SupabaseClient, userId: string): Promi
 export async function saveOnboarding(sb: SupabaseClient, userId: string, row: { intake: object; health: object; terms_version: string }) {
   const { error } = await sb.from('onboarding').upsert({ user_id: userId, ...row })
   if (error) throw error
+}
+
+// ── coach dashboard: client status, private notes, check-in replies (server: 0010) ──
+export type ClientStatus = 'active' | 'paused' | 'ended'
+export type ClientCard = { trainee_id: string; status: ClientStatus; note: string; updated_at?: string }
+/** coach: my private cards (status + notes) per trainee. null when the server does not have them yet. */
+export async function clientCards(sb: SupabaseClient): Promise<Record<string, ClientCard> | null> {
+  const { data, error } = await sb.from('coach_clients').select('trainee_id,status,note,updated_at')
+  if (error) return null
+  return Object.fromEntries((data as ClientCard[] ?? []).map((r) => [r.trainee_id, r]))
+}
+export async function saveClientCard(sb: SupabaseClient, coachId: string, traineeId: string, patch: Partial<Pick<ClientCard, 'status' | 'note'>>) {
+  const { error } = await sb.from('coach_clients').upsert({ coach_id: coachId, trainee_id: traineeId, ...patch })
+  if (error) throw new Error(error.message.includes('coach_clients') ? 'השרת עוד לא עודכן להערות וסטטוס' : error.message)
+}
+export type CheckinReply = { trainee_id: string; checkin_id: string; body: string; read_at: string | null; updated_at: string }
+/** replies for these trainees (coach) or for me (trainee). null when the server does not have them yet. */
+export async function checkinReplies(sb: SupabaseClient, traineeIds: string[]): Promise<CheckinReply[] | null> {
+  if (!traineeIds.length) return []
+  const { data, error } = await sb.from('checkin_replies').select('trainee_id,checkin_id,body,read_at,updated_at').in('trainee_id', traineeIds)
+  if (error) return null
+  return data as CheckinReply[]
+}
+export async function saveReply(sb: SupabaseClient, coachId: string, traineeId: string, checkinId: string, body: string) {
+  const { error } = await sb.from('checkin_replies').upsert({ coach_id: coachId, trainee_id: traineeId, checkin_id: checkinId, body: body.trim() })
+  if (error) throw new Error(error.message.includes('checkin_replies') ? 'השרת עוד לא עודכן לתגובות' : error.message)
+}
+/** trainee: copy the coach's replies onto my check-ins (shown as "Coach replied"). */
+export async function pullReplies(sb: SupabaseClient, userId: string): Promise<number> {
+  const rows = await checkinReplies(sb, [userId])
+  if (!rows?.length) return 0
+  let n = 0
+  applying++
+  try {
+    for (const r of rows) {
+      const c = await db.checkins.get(r.checkin_id)
+      if (!c) continue
+      const isNew = !r.read_at
+      if (c.coachFeedback === r.body && !!c.coachReplyNew === isNew) continue
+      await db.checkins.put({ ...c, coachFeedback: r.body, coachReplyNew: isNew || undefined })
+      n++
+    }
+  } finally { applying-- }
+  return n
+}
+/** trainee opened the reply: mark it read here and on the server */
+export async function markReplyRead(checkinId: string) {
+  const c = await db.checkins.get(checkinId)
+  if (!c?.coachReplyNew) return
+  applying++
+  try { await db.checkins.put({ ...c, coachReplyNew: undefined }) } finally { applying-- }
+  try { const sb = await cloud(); await sb.rpc('mark_replies_read') } catch { /* offline: next open tries again */ }
 }

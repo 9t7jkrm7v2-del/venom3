@@ -10,6 +10,7 @@ import { prefillCheckIn, checkInText, checkInLabels, missingFields, REQUIRED, ty
 import { compressImage } from '../../lib/image'
 import { PageHeader, Card, Button, Field, TextArea, TextInput, Chip, Empty, confirmAsk, toast, cx } from '../../components/ui'
 import { BlobImage } from '../../components/BlobImage'
+import { markReplyRead } from '../../cloud/sync'
 
 const LONG = new Set(['feedback', 'training', 'food', 'cardio', 'sleep', 'energy', 'questions', 'extraSummary'])
 const POSES: [PhotoCategory, string, string][] = [['front', 'חזית', 'Front'], ['side', 'צד', 'Side'], ['back', 'גב', 'Back']]
@@ -20,6 +21,8 @@ export default function CheckInPage() {
   const [tab, setTab] = useState<'edit' | 'history'>('edit')
   const [ci, setCi] = useState<CheckIn | null>(null)
   const [tried, setTried] = useState(false)
+  // opening a check-in with a new coach reply marks it read (here and on the server)
+  useEffect(() => { if (ci?.coachReplyNew) { void markReplyRead(ci.id); setCi({ ...ci, coachReplyNew: undefined }) } }, [ci?.id, ci?.coachReplyNew]) // eslint-disable-line react-hooks/exhaustive-deps
   const history = useLiveQuery(() => db.checkins.orderBy('date').reverse().toArray(), []) ?? []
   const photos = useLiveQuery(() => (ci ? db.photos.where('id').anyOf(ci.photoIds).toArray() : []), [ci?.photoIds.join()]) ?? []
   const linked = !!s.cloud?.coachId
@@ -69,7 +72,7 @@ export default function CheckInPage() {
     await save({ ...ci, photoIds: [...ci.photoIds, id] })
     toast(t('התמונה נוספה', 'Photo added'))
   }
-  const status = (c: CheckIn) => c.coachFeedback ? t('קיבלת תגובה', 'Coach replied') : c.status === 'sent' ? (linked ? t('נשלח למאמן', 'Sent') : t('סומן כנשלח', 'Marked sent')) : t('טיוטה', 'Draft')
+  const status = (c: CheckIn) => c.coachReplyNew ? t('תגובה חדשה מהמאמן', 'New coach reply') : c.coachFeedback ? t('קיבלת תגובה', 'Coach replied') : c.status === 'sent' ? (linked ? t('נשלח למאמן', 'Sent') : t('סומן כנשלח', 'Marked sent')) : t('טיוטה', 'Draft')
 
   return (
     <div className="pb-28">
@@ -117,7 +120,7 @@ export default function CheckInPage() {
               </div>
               <p className="text-[11px] text-mute mt-2 no-print">{t('אותה תאורה, אותו מקום, בבוקר לפני אוכל. התמונות נשמרות בטלפון ונכנסות גם להיסטוריה של העמדה.', 'Same light and spot, in the morning. Photos stay on your phone and join the station history.')}</p>
             </Card>
-            {(ci.coachFeedback || ci.coachChanges || !linked) && <Card title={t('תגובת המאמן', 'Coach reply')} className="no-print">
+            {(ci.coachFeedback || ci.coachChanges || !linked) && <Card title={t('תגובת המאמן', 'Coach reply')} className={cx('no-print', linked && ci.coachFeedback && 'border-neon/60')}>
               {linked ? <><p className="text-sm whitespace-pre-wrap" dir="auto">{ci.coachFeedback}</p>{ci.coachChanges && <p className="text-sm whitespace-pre-wrap mt-2 text-silver" dir="auto">{ci.coachChanges}</p>}</>
                 : <><Field label={t('פידבק שקיבלתי', 'Feedback received')}><TextArea dir="auto" value={ci.coachFeedback} onChange={(v) => save({ ...ci, coachFeedback: v })} rows={3} /></Field>
                   <Field label={t('שינויים שהמאמן ביצע', 'Changes the coach made')} className="mt-2"><TextArea dir="auto" value={ci.coachChanges} onChange={(v) => save({ ...ci, coachChanges: v })} rows={3} /></Field></>}
