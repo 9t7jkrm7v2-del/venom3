@@ -13,4 +13,4 @@ P="psql -h $D -p 55432 -U postgres -v ON_ERROR_STOP=1 -q"
 $P -c 'create database t'
 $P -d t -f "$HERE/stub_supabase.sql"
 for m in "$HERE"/../migrations/*.sql; do $P -d t -f "$m"; done
-for f in rls_test invite_links_test role_guard_test; do $P -d t -f "$HERE/$f.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"; done
+for f in rls_test invite_links_test role_guard_test access_test; do $P -d t -f "$HERE/$f.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"; done

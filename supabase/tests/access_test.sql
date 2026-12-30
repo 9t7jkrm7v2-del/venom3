@@ -1,0 +1,47 @@
+-- Paid access period checks (after role_guard_test.sql).
+\set ON_ERROR_STOP on
+create function pg_temp.as_user(u text, aal text default 'aal2') returns void language plpgsql as $$ begin perform set_config('request.jwt.claim.sub', u, false); perform set_config('request.jwt.claim.aal', aal, false); execute 'set role authenticated'; end $$;
+create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$ begin if not cond then raise exception 'FAIL: %', msg; end if; raise notice 'ok: %', msg; end $$;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e1', 'paid@test');
+update public.profiles set coach_id = '00000000-0000-0000-0000-00000000000c' where id = '00000000-0000-0000-0000-0000000000e1';
+insert into public.trainee_records (trainee_id, tbl, id, data) values ('00000000-0000-0000-0000-0000000000e1', 'weights', 'e0', '{}');
+select pg_temp.ok((select access_until is null from public.profiles where id = '00000000-0000-0000-0000-0000000000e1'), 'existing trainee starts open (no date)');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+insert into public.coach_content (trainee_id, kind, id, coach_id, data) values ('00000000-0000-0000-0000-0000000000e1', 'mealPlans', 'acc1', auth.uid(), '{"name":"m"}') on conflict do nothing;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.ok((select (public.my_access()->>'ok')::boolean), 'open trainee: ok');
+select pg_temp.ok((select count(*) from public.coach_content where trainee_id = auth.uid()) > 0, 'open trainee reads plans');
+do $$ begin begin update public.profiles set access_until = now() + interval '1 year' where id = auth.uid(); raise exception 'FAIL: trainee set own access'; exception when insufficient_privilege then raise notice 'ok: trainee cannot change own access date'; end; end $$;
+do $$ begin begin perform public.set_trainee_access(auth.uid(), now() + interval '1 year'); raise exception 'FAIL: trainee rpc'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: trainee cannot use set_trainee_access'; end; end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+do $$ begin begin perform public.set_trainee_access('00000000-0000-0000-0000-0000000000e1', now() - interval '1 day'); raise exception 'FAIL: other coach'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: another coach cannot lock my trainee'; end; end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c', 'aal1');
+do $$ begin begin perform public.set_trainee_access('00000000-0000-0000-0000-0000000000e1', now() - interval '1 day'); raise exception 'FAIL: coach without 2FA'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: coach needs 2FA to change access'; end; end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select public.set_trainee_access('00000000-0000-0000-0000-0000000000e1', now() - interval '1 minute');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.ok(not (select (public.my_access()->>'ok')::boolean), 'expired trainee: locked');
+select pg_temp.ok((select count(*) from public.coach_content where trainee_id = auth.uid()) = 0, 'locked trainee gets no plans');
+do $$ begin begin insert into public.trainee_records (trainee_id, tbl, id, data) values (auth.uid(), 'weights', 'lk', '{}'); raise exception 'FAIL: locked write'; exception when insufficient_privilege then raise notice 'ok: locked trainee cannot save new logs'; end; end $$;
+select pg_temp.ok((select count(*) from public.trainee_records where trainee_id = auth.uid()) > 0, 'locked trainee data is kept');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select count(*) from public.trainee_records where trainee_id = '00000000-0000-0000-0000-0000000000e1') > 0, 'coach still sees locked trainee data');
+select pg_temp.ok((select (public.my_access()->>'ok')::boolean), 'coach is never locked');
+select public.set_trainee_access('00000000-0000-0000-0000-0000000000e1', now() + interval '30 days');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.ok((select (public.my_access()->>'ok')::boolean), 'renewed trainee: open again');
+insert into public.trainee_records (trainee_id, tbl, id, data) values (auth.uid(), 'weights', 'lk2', '{}');
+select pg_temp.ok(true, 'renewed trainee can save again');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select public.set_trainee_access('00000000-0000-0000-0000-0000000000e1', null);
+reset role;
+select pg_temp.ok((select access_until is null from public.profiles where id = '00000000-0000-0000-0000-0000000000e1'), 'coach can set back to no end date');
+\echo ALL ACCESS CHECKS PASSED

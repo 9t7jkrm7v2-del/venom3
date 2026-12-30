@@ -351,6 +351,8 @@ export interface Settings {
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */
   role?: 'coach' | 'trainee'
   /** cloud account (Supabase) — set after sign-in */
+  /** paid access period, as last confirmed by the server (trainees only) */
+  access?: { ok: boolean; until?: string | null; serverNow: number; checkedAt: number }
   cloud?: { userId: string; email?: string; name?: string; role: 'coach' | 'trainee'; coachId?: string; coachName?: string; lastPull?: string; lastPush?: number }
   /** hashed coach code needed to leave trainee mode */
   /** legacy (old on-device coach code); cleared on the next server sign-in */

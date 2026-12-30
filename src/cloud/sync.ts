@@ -108,6 +108,12 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     const { data: { user } } = await sb.auth.getUser()
     if (!user) throw new Error('not signed in')
     const info = await refreshProfile(sb, user.id, user.email)
+    // Paid access period: a trainee whose period ended keeps everything on the phone but does not sync.
+    if (info.role === 'trainee' && info.coachId) {
+      const acc = await fetchMyAccess(sb)
+      if (acc) await saveSettings({ access: acc })
+      if (acc && !acc.ok) return 'locked'
+    } else if ((await getSettings()).access) await saveSettings({ access: undefined })
     // Only a trainee linked to a coach shares logs by default. Anyone else (the coach, or a trainee not yet linked)
     // uploads their own data only after turning on "backup my data" (Settings.cloudBackupSelf).
     const mayPush = !!info.coachId || (await getSettings()).cloudBackupSelf === true
@@ -121,6 +127,25 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     return `${pushed}↑ ${pulled}↓`
   })().finally(() => { running = undefined })
   return running
+}
+
+/** my access status from the server, with the server's clock. null if the server does not support it yet. */
+export async function fetchMyAccess(sb: SupabaseClient): Promise<Settings['access'] | null> {
+  const { data, error } = await sb.rpc('my_access')
+  if (error || !data) return null
+  const d = data as { ok: boolean; until: string | null; now: string }
+  return { ok: !!d.ok, until: d.until, serverNow: Date.parse(d.now), checkedAt: Date.now() }
+}
+/** coach: set / extend / clear a trainee's access (null = no end date) */
+export async function setTraineeAccess(sb: SupabaseClient, traineeId: string, until: Date | null) {
+  const { error } = await sb.rpc('set_trainee_access', { p_trainee: traineeId, p_until: until ? until.toISOString() : null })
+  if (error) throw new Error(error.message.includes('Could not find') ? 'השרת עוד לא עודכן לתוקף גישה' : error.message)
+}
+export async function traineeAccessUntil(sb: SupabaseClient, ids: string[]): Promise<Record<string, string | null> | null> {
+  if (!ids.length) return {}
+  const { data, error } = await sb.from('profiles').select('id,access_until').in('id', ids)
+  if (error) return null
+  return Object.fromEntries((data ?? []).map((r: { id: string; access_until: string | null }) => [r.id, r.access_until]))
 }
 
 // ---- coach side ----

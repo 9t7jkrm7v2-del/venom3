@@ -10,6 +10,7 @@ import { Splash } from './components/Splash'
 import { TimerWatcher, MiniRestTimer } from './features/timers/TimerWidgets'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { InstallGate } from './components/InstallGate'
+import { LockScreen } from './components/LockScreen'
 import { Background } from './components/Background'
 import Home from './features/home/Home'
 import { useIsTrainee } from './db/role'
@@ -128,6 +129,7 @@ export default function App() {
           <TimerWatcher />
           <UpdatePrompt />
           <InstallGate />
+          <LockScreen />
           <Toaster />
           <ConfirmHost />
           {splash && <Splash onDone={() => { setSplash(false); sessionStorage.setItem('venom.splash', '1') }} />}
