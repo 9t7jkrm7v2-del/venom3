@@ -7,7 +7,14 @@ import { syncLibrary } from './library'
 
 /** What a trainee logs (pushed up, read by the coach). Body photos are deliberately not here. */
 export const TRAINEE_TABLES = ['sessions', 'sets', 'foodLogs', 'days', 'weights', 'measurements', 'cardio', 'recovery', 'checkins'] as const
-export type TraineeTable = (typeof TRAINEE_TABLES)[number]
+/** Also follows the user to a new phone: personal lists, and their OWN supplements / plans / menus (never the coach's copies). */
+export const PERSONAL_TABLES = ['tasks', 'events', 'savedMeals', 'recipes', 'competitions', 'supplements', 'programs', 'mealPlans'] as const
+export const SYNC_TABLES = [...TRAINEE_TABLES, ...PERSONAL_TABLES] as const
+export type TraineeTable = (typeof SYNC_TABLES)[number] | 'profile'
+const OWN_ONLY = new Set<string>(['supplements', 'programs', 'mealPlans'])
+/** settings that are part of the user's profile (synced as the record profile/app) */
+export const PROFILE_KEYS = ['profile', 'goals', 'heightCm', 'birthYear', 'unit', 'lang', 'checkInWeekday', 'checkinFormat', 'shabbat', 'meatDairyWaitH',
+  'defaultRestSec', 'soundOn', 'vibrateOn', 'homeWidgets', 'photoStations', 'activeProgramId', 'exNamesHe', 'exerciseNamesEnglish'] as const
 /** What a coach writes for a trainee (pulled down, read-only in trainee mode). */
 export const COACH_KINDS = ['programs', 'mealPlans', 'supplements'] as const
 export type CoachKind = (typeof COACH_KINDS)[number]
@@ -19,8 +26,9 @@ const readOutbox = (): Record<string, 1> => { try { return JSON.parse(localStora
 let outbox = readOutbox()
 let saveT: ReturnType<typeof setTimeout> | undefined
 let onChange: (() => void) | undefined
+let applying = 0
 function mark(tbl: string, key: unknown) {
-  if (!tracking || key === undefined || key === null) return
+  if (!tracking || applying || key === undefined || key === null) return
   outbox[`${tbl}|${String(key)}`] = 1
   clearTimeout(saveT)
   saveT = setTimeout(() => { localStorage.setItem(OUTBOX, JSON.stringify(outbox)); onChange?.() }, 300)
@@ -32,25 +40,34 @@ let hooked = false
 export function installSyncHooks() {
   if (hooked) return
   hooked = true
-  for (const n of TRAINEE_TABLES) {
+  for (const n of SYNC_TABLES) {
     const t = db.table(n)
     const pk = (o: Record<string, unknown>) => o.id ?? o.date
     t.hook('creating', (k: unknown, o: Record<string, unknown>) => mark(n, k ?? pk(o)))
     t.hook('updating', (_m: unknown, k: unknown) => mark(n, k))
     t.hook('deleting', (k: unknown) => mark(n, k))
   }
+  // only a real change to a profile setting counts (saving settings rebuilds nested objects with the same content)
+  const profileChange = (mods: Record<string, unknown>, old: Record<string, unknown>) => Object.keys(mods).some((k) => {
+    const top = k.split('.')[0]
+    return (PROFILE_KEYS as readonly string[]).includes(top) && JSON.stringify(mods[k]) !== JSON.stringify(k.includes('.') ? k.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], old) : old[k])
+  })
+  db.table('settings').hook('creating', () => mark('profile', 'app'))
+  db.table('settings').hook('updating', (mods: object, _k: unknown, old: object) => { if (profileChange(mods as Record<string, unknown>, old as Record<string, unknown>)) mark('profile', 'app') })
 }
+const pickProfile = (s: Settings) => Object.fromEntries(PROFILE_KEYS.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]))
 
 /** queue every existing row (first sign-in on this device) */
 export async function enqueueAll() {
-  for (const n of TRAINEE_TABLES) for (const k of await db.table(n).toCollection().primaryKeys()) outbox[`${n}|${String(k)}`] = 1
+  for (const n of SYNC_TABLES) for (const k of await db.table(n).toCollection().primaryKeys()) outbox[`${n}|${String(k)}`] = 1
+  outbox['profile|app'] = 1
   localStorage.setItem(OUTBOX, JSON.stringify(outbox))
 }
 
 const strip = (row: unknown) => JSON.parse(JSON.stringify(row, (_k, v) => (v instanceof Blob ? undefined : v)))
 
 /** push queued rows as the signed-in user's own records */
-export async function pushOutbox(sb: SupabaseClient, userId: string): Promise<number> {
+export async function pushOutbox(sb: SupabaseClient, userId: string, opts: { coach?: boolean } = {}): Promise<number> {
   const keys = Object.keys(outbox)
   if (!keys.length) return 0
   const byTbl = new Map<string, string[]>()
@@ -59,15 +76,62 @@ export async function pushOutbox(sb: SupabaseClient, userId: string): Promise<nu
   for (const [tbl, ids] of byTbl) {
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200)
-      const rows = await db.table(tbl).bulkGet(chunk)
-      const payload = chunk.map((id, j) => ({ trainee_id: userId, tbl, id, data: rows[j] ? strip(rows[j]) : {}, deleted: !rows[j] }))
+      const drop = (ids: string[]) => { for (const id of ids) delete outbox[`${tbl}|${id}`] }
+      // a coach's own plans/menus/supplements live in the coach library, not here
+      if (opts.coach && OWN_ONLY.has(tbl)) { drop(chunk); continue }
+      const rows: unknown[] = tbl === 'profile' ? [pickProfile(await getSettings())] : await db.table(tbl).bulkGet(chunk)
+      // the coach's copies (fromCoach) are never sent back as the user's own
+      const keep = chunk.map((id, j) => [id, rows[j]] as const).filter(([, r]) => !(OWN_ONLY.has(tbl) && (r as { fromCoach?: boolean } | undefined)?.fromCoach))
+      drop(chunk.filter((id) => !keep.some(([k]) => k === id)))
+      if (!keep.length) continue
+      const payload = keep.map(([id, row]) => ({ trainee_id: userId, tbl, id, data: row ? strip(row) : {}, deleted: !row }))
       const { error } = await sb.from('trainee_records').upsert(payload, { onConflict: 'trainee_id,tbl,id' })
+      // server not yet accepting this record type (older database rules): keep it queued, carry on with the rest
+      if (error && (error.code === '23514' || /check constraint/i.test(error.message)) && !(TRAINEE_TABLES as readonly string[]).includes(tbl)) break
       if (error) throw new Error(error.message)
-      for (const id of chunk) delete outbox[`${tbl}|${id}`]
-      n += chunk.length
+      drop(keep.map(([id]) => id))
+      n += keep.length
     }
   }
   localStorage.setItem(OUTBOX, JSON.stringify(outbox))
+  return n
+}
+
+/**
+ * Pull my own records back (a new phone, or a change made on my other device).
+ * Rows still waiting in my outbox are local edits not yet sent: those win and are left alone.
+ */
+export async function pullOwnRecords(sb: SupabaseClient, userId: string): Promise<number> {
+  const CUR = `venom.own.pull.${db.name}`
+  let since = localStorage.getItem(CUR) ?? undefined
+  let n = 0
+  for (;;) {
+    let q = sb.from('trainee_records').select('tbl,id,data,deleted,updated_at').eq('trainee_id', userId).order('updated_at').limit(1000)
+    if (since) q = q.gt('updated_at', since)
+    const { data, error } = await q
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as { tbl: string; id: string; data: Record<string, unknown>; deleted: boolean; updated_at: string }[]
+    if (!rows.length) break
+    applying++
+    try {
+      await withBypass(async () => {
+        for (const r of rows) {
+          if (outbox[`${r.tbl}|${r.id}`]) continue
+          if (r.tbl === 'profile') { if (!r.deleted) await saveSettings(r.data as Partial<Settings>); continue }
+          if (!(SYNC_TABLES as readonly string[]).includes(r.tbl)) continue
+          const t = db.table(r.tbl)
+          if (r.deleted) { await t.delete(r.id); continue }
+          // never overwrite what the coach sent with an old personal copy
+          if (OWN_ONLY.has(r.tbl) && (await t.get(r.id) as { fromCoach?: boolean } | undefined)?.fromCoach) continue
+          await t.put(r.data)
+        }
+      })
+    } finally { applying-- }
+    n += rows.length
+    since = rows.at(-1)!.updated_at
+    localStorage.setItem(CUR, since)
+    if (rows.length < 1000) break
+  }
   return n
 }
 
@@ -125,11 +189,11 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
       } catch (e) { console.warn('library', e) }
     }
     const mayPush = !!info.coachId || (await getSettings()).cloudBackupSelf === true
-    const pushed = mayPush ? await pushOutbox(sb, user.id) : 0
-    let pulled = 0
+    const pushed = mayPush ? await pushOutbox(sb, user.id, { coach: info.role === 'coach' }) : 0
+    let pulled = mayPush ? await pullOwnRecords(sb, user.id) : 0
     if (info.coachId) {
       const r = await pullCoachContent(sb, user.id, info.lastPull)
-      pulled = r.n
+      pulled += r.n
       if (r.last) await saveSettings({ cloud: { ...info, lastPull: r.last, lastPush: Date.now() } })
     } else await saveSettings({ cloud: { ...info, lastPush: Date.now() } })
     return `${pushed}↑ ${pulled}↓`

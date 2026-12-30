@@ -10,7 +10,7 @@ function fake(rows: Record<string, unknown>[] = []) {
   const upserts: { table: string; payload: Record<string, unknown>[] }[] = []
   const chain = () => {
     const q: Record<string, unknown> = {}
-    for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte']) q[m] = () => q
+    for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte', 'limit']) q[m] = () => q
     q.then = (res: (v: unknown) => void) => res({ data: rows, error: null })
     return q
   }
@@ -45,7 +45,7 @@ describe('cloud sync', () => {
     await db.weights.bulkAdd([{ id: 'a', date: '2026-12-01', kg: 80, ts: 1 }, { id: 'b', date: '2026-12-02', kg: 81, ts: 2 }])
     expect(outboxSize()).toBe(0)
     await enqueueAll()
-    expect(outboxSize()).toBe(2)
+    expect(outboxSize()).toBe(3) // 2 weights + the profile settings
   })
   it('coach content lands in the locked tables even in trainee mode', async () => {
     await setRoleFromServer('trainee')
@@ -69,7 +69,7 @@ describe('upload consent', () => {
   function fakeUser(profile: Record<string, unknown>, access?: { ok: boolean; until: string | null }) {
     const upserts: unknown[] = []
     const q: Record<string, unknown> = {}
-    for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte']) q[m] = () => q
+    for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte', 'limit']) q[m] = () => q
     q.single = async () => ({ data: profile, error: null })
     q.maybeSingle = async () => ({ data: { display_name: 'Coach' }, error: null })
     q.then = (res: (v: unknown) => void) => res({ data: [], error: null })
