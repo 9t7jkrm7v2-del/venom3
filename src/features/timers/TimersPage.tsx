@@ -6,6 +6,7 @@ import { timers, useTimer, useNow, elapsedMs } from '../../lib/timers'
 import { fmtDuration } from '../../lib/dates'
 import { CountdownRing, CountdownControls } from './TimerWidgets'
 import { db } from '../../db/db'
+import { isNative } from '../../native/platform'
 
 export default function TimersPage() {
   const { t } = useT()
@@ -46,11 +47,13 @@ export default function TimersPage() {
           </div>
           <p className="text-xs text-mute mt-3">{t('כשמסיימים, רשום את הדקות במסך אירובי.', 'When done, log the minutes in the Cardio screen.')}</p>
         </Card>
-        <Card title={t('מגבלות iPhone — חשוב לדעת', 'iPhone limitations')}>
+        {isNative() ? <Card title={t('התראה בסוף המנוחה', 'Alert when rest ends')}>
+          <p className="text-xs text-mute leading-relaxed">{t('הטלפון מתריע גם כשהמסך נעול או כשהאפליקציה סגורה. צריך לאשר התראות. במצב שקט יהיה רטט בלי צליל, לפי הגדרות הטלפון.', 'Your phone alerts you even when it is locked or the app is closed. Notifications must be allowed. In silent mode it vibrates without sound, depending on your phone settings.')}</p>
+        </Card> : <Card title={t('מגבלות iPhone — חשוב לדעת', 'iPhone limitations')}>
           <p className="text-xs text-mute leading-relaxed">{t(
             'הזמן נשמר כחותמת זמן, כך שאחרי נעילת מסך או מעבר אפליקציה הטיימר מציג את הזמן הנכון. אבל iOS לא מאפשר לאפליקציית ווב להשמיע צליל או התראה כשהמסך נעול או כשהאפליקציה ברקע, ו-Safari לא תומך ברטט. הצליל יישמע רק כשהאפליקציה פתוחה על המסך. טיפ: השאר את המסך דולק בזמן מנוחה, או הגדר במקביל טיימר בשעון של האייפון.',
             'Time is stored as a timestamp, so after locking the screen the timer shows the correct time. iOS does not let web apps play sound or show alerts while locked/in background, and Safari does not support vibration. Sound plays only while the app is on screen.')}</p>
-        </Card>
+        </Card>}
       </div>
     </div>
   )

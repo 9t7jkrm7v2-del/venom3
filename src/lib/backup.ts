@@ -1,3 +1,4 @@
+import { isNative } from '../native/platform'
 import { currentRole, LockedError } from '../db/role'
 import { db, TABLE_NAMES, type TableName } from '../db/db'
 import { blobToDataURL, dataURLToBlob } from './image'
@@ -73,6 +74,7 @@ export async function setsCSV(): Promise<string> {
 }
 export function download(name: string, content: string | Blob, type = 'application/json') {
   const blob = typeof content === 'string' ? new Blob([(type.includes('csv') ? '\uFEFF' : '') + content], { type: `${type};charset=utf-8` }) : content
+  if (isNative()) { void import('../native/shareFile').then((m) => m.shareFile(name, blob)); return }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }

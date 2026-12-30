@@ -6,10 +6,12 @@ import { requestPersistence } from './db/db'
 import { seedLibraries } from './lib/seed'
 import { installRoleGuards, loadRole } from './db/role'
 import { installSyncHooks } from './cloud/sync'
+import { isNative } from './native/platform'
 
 void requestPersistence()
 installRoleGuards()
 installSyncHooks()
+if (isNative()) void import('./native/init').then((m) => m.initNative()).catch((e) => console.error('native init', e))
 
 void loadRole().finally(() => {
   void seedLibraries().catch((e) => console.error('seed failed', e))

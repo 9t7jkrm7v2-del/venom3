@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useT } from '../lib/i18n'
 import { Button } from './ui'
 import { Logo } from './Splash'
+import { isNative } from '../native/platform'
 
 /**
  * Shown when the app is opened as a web page on a phone (not from the Home Screen).
@@ -36,7 +37,7 @@ export function detectPlatform(ua = navigator.userAgent, maxTouch = navigator.ma
 }
 
 export function isStandalone() {
-  return window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return isNative() || window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 }
 
 export function InstallGate() {

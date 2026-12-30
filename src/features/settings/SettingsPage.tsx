@@ -8,6 +8,7 @@ import { uid } from '../../lib/id'
 import { todayKey } from '../../lib/dates'
 import { compressImage } from '../../lib/image'
 import defaultBg from '../../assets/defaultBg'
+import { isNative } from '../../native/platform'
 
 export default function SettingsPage() {
   const { t, lang } = useT()
@@ -31,7 +32,7 @@ export default function SettingsPage() {
           </div>
           <Toggle checked={s.exNamesHe === false} onChange={(v) => saveSettings({ exNamesHe: !v })} label={t('שמות תרגילים נשארים באנגלית', 'Keep exercise names in English')} />
           <Toggle checked={s.soundOn} onChange={(v) => saveSettings({ soundOn: v })} label={t('צליל בסיום טיימר', 'Timer sound')} />
-          <Toggle checked={s.vibrateOn} onChange={(v) => saveSettings({ vibrateOn: v })} label={t('רטט (אנדרואיד בלבד — לא נתמך ב-iPhone)', 'Vibration (not supported on iPhone)')} />
+          <Toggle checked={s.vibrateOn} onChange={(v) => saveSettings({ vibrateOn: v })} label={isNative() ? t('רטט בסיום טיימר', 'Vibrate when a timer ends') : t('רטט (אנדרואיד בלבד — לא נתמך ב-iPhone)', 'Vibration (not supported on iPhone)')} />
         </Card>
         <Card title={t('תמונת רקע', 'Background photo')}>
           <div className="flex flex-wrap gap-2">

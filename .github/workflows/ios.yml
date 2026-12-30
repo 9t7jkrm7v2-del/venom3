@@ -1,0 +1,54 @@
+name: iPhone app check
+on:
+  push:
+    branches: [claude/project-thread-ghoonr]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # Release build for a real iPhone, unsigned: proves the project compiles with the SDK the App Store needs.
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build:ios
+      - run: xcodebuild -version
+      - run: >
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: What ended up inside the app
+        run: |
+          A=build/Build/Products/Release-iphoneos/App.app
+          ls -la "$A"; du -sh "$A"; plutil -p "$A/Info.plist"; plutil -lint "$A/PrivacyInfo.xcprivacy"
+          test -f "$A/rest_end.wav" && test -f "$A/he.lproj/InfoPlist.strings"
+  # Starts a timer in the simulator, leaves the app and waits for the phone's own alert.
+  rest-alert:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build:ios
+      - name: Run on a simulator
+        run: |
+          xcrun simctl list devices available | grep iPhone
+          ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone [0-9]+ \(|iPhone [0-9]+e? \(|iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build-for-testing -quiet
+          xcrun simctl bootstatus "$ID" -b
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
+            -resultBundlePath result.xcresult test-without-building
+      - name: Screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rest-alert, path: shots }

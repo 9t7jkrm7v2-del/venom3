@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isNative } from '../native/platform'
 
 /**
  * Timers are stored as absolute timestamps (not "seconds left") in localStorage,
@@ -102,5 +103,6 @@ export function alarm(opts: { sound: boolean; vibrate: boolean }) {
       o.connect(g).connect(ctx!.destination); o.start(t0 + d); o.stop(t0 + d + 0.2)
     })
   }
-  if (opts.vibrate && 'vibrate' in navigator) { try { navigator.vibrate([300, 120, 300]) } catch { /* ignore */ } }
+  if (opts.vibrate && isNative()) { void import('@capacitor/haptics').then(({ Haptics }) => Haptics.vibrate({ duration: 700 })).catch(() => {}) }
+  else if (opts.vibrate && 'vibrate' in navigator) { try { navigator.vibrate([300, 120, 300]) } catch { /* ignore */ } }
 }
