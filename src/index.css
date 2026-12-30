@@ -141,3 +141,11 @@ select.field { appearance: none; }
 @keyframes gateBorder { to { --a: 360deg } }
 .gate-avatar { display: inline-grid; padding: 3px; border-radius: 9999px; background: conic-gradient(#a855f7, #ec4899, #7c3aed, #a855f7); box-shadow: 0 0 18px #a855f788; }
 @media (prefers-reduced-motion: reduce) { .gate-orb, .gate-title, .gate-ver, .gate-marquee > div, .gate-count::after { animation: none } }
+
+/* 44px minimum touch target: small buttons/links keep their look but get an invisible hit area of at least 44×44 */
+:where(button, a, [role='button']):not(.absolute):not(.fixed):not(.sticky) { position: relative; }
+:where(button, a, [role='button'])::after {
+  content: ''; position: absolute;
+  top: min(0px, calc(50% - 22px)); bottom: min(0px, calc(50% - 22px));
+  left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px));
+}

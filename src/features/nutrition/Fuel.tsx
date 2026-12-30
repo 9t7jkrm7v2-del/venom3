@@ -338,7 +338,7 @@ function MenusTab() {
         }}>{t('אישור — בנה', 'Confirm — build')} {wiz.meals} {t('ארוחות', 'meals')}</Button>
       </div>}
     </Sheet>
-    {!plans.length && <Empty>{t('אין תפריטים. צור תפריט לפי סוג יום, או ייבא תפריט מהמאמן (MORE ← ייבוא).', 'No menus yet. Create one or import.')}</Empty>}
+    {!plans.length && <Empty>{t('אין תפריטים. צור תפריט לפי סוג יום, או ייבא קובץ דרך כלים ← ייבוא.', 'No menus yet. Create one or import.')}</Empty>}
     {plans.map((p) => { const tot = planTotals(p); return (
       <Card key={p.id} onClick={() => nav(`/fuel/menu/${p.id}`)} className={cx(p.archived && 'opacity-50')}>
         <div className="flex justify-between"><div className="font-bold">{p.name}</div><span className="text-xs text-mute">{TYPES[p.type]}</span></div>

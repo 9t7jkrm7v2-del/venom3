@@ -60,7 +60,7 @@ export default function Train() {
               {!trainee && <span className="text-xs text-neon">{t('שנה', 'Change')}</span>}
             </button>
           )}
-          {!current && (trainee ? <Empty>{t('המאמן עוד לא הגדיר לך תוכנית אימון.', 'Your coach has not set a plan yet.')}</Empty> : <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין תוכנית פעילה. צור תוכנית חדשה או ייבא מהפרופיל ← ייבוא.', 'No active plan. Create one or import from Profile → Import.')}</Empty>)}
+          {!current && (trainee ? <Empty>{t('המאמן עוד לא הגדיר לך תוכנית אימון.', 'Your coach has not set a plan yet.')}</Empty> : <Empty action={<div className="flex gap-2 justify-center flex-wrap"><Button onClick={() => setTab('programs')}>{t('בחירה מהתוכניות', 'Pick a plan')}</Button><Button variant="soft" onClick={() => nav('/more/import')}>{t('ייבוא', 'Import')}</Button></div>}>{t('אין תוכנית פעילה. בחר תוכנית מהמאגר שלך, בנה חדשה, או ייבא קובץ.', 'No active plan. Pick one, build one, or import a file.')}</Empty>)}
           {current?.days.filter((d) => !d.isRest).map((d) => {
             const open = openDay === d.id
             const isToday = todayDay?.id === d.id
@@ -109,7 +109,7 @@ export default function Train() {
 
         {tab === 'programs' && !trainee && (<>
           <Button size="lg" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>
-          {!active.length && <Empty action={<Button onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>}>{t('אין עדיין תוכניות. אפשר ליצור ידנית או לייבא מ-MORE ← ייבוא.', 'No programs yet. Create one or import from MORE → Import.')}</Empty>}
+          {!active.length && <Empty action={<Button variant="soft" onClick={() => nav('/more/import')}>{t('ייבוא קובץ', 'Import a file')}</Button>}>{t('אין עדיין תוכניות. בנה אחת בכפתור למעלה, או ייבא קובץ.', 'No plans yet. Build one above or import a file.')}</Empty>}
           {active.map((p) => (
             <Card key={p.id} onClick={() => nav(`/train/program/${p.id}`)}>
               <div className="flex justify-between items-start gap-2">

@@ -88,9 +88,9 @@ export function Select<T extends string>({ value, onChange, options, className }
 }
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode }) {
   return (
-    <label className="flex items-center justify-between gap-3 py-1.5 cursor-pointer">
+    <label className="flex items-center justify-between gap-3 py-1.5 min-h-[44px] cursor-pointer">
       {label && <span className="text-sm">{label}</span>}
-      <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
+      <button type="button" role="switch" aria-checked={checked} aria-label={typeof label === "string" ? label : undefined} onClick={() => onChange(!checked)}
         className={cx('w-12 h-7 rounded-full relative transition shrink-0', checked ? 'bg-venom glow' : 'bg-line')}>
         <span className={cx('absolute top-1 size-5 rounded-full bg-white transition-all', checked ? 'start-6' : 'start-1')} />
       </button>
