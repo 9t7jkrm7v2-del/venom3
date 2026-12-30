@@ -47,8 +47,13 @@ jobs:
             xcrun simctl shutdown "$ID" || true; killall -9 com.apple.CoreSimulator.CoreSimulatorService || true; sleep 5
             xcrun simctl erase "$ID" || true
           done
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
-            -resultBundlePath result.xcresult test-without-building
+          run_test() {
+            rm -rf result.xcresult
+            xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
+              -resultBundlePath result.xcresult test-without-building
+          }
+          # A freshly booted simulator can be too busy to start a test, so try once more when it has settled.
+          run_test || { sleep 60; run_test; }
       - name: Screenshots
         if: always()
         run: |
