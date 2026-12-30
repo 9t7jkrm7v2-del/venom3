@@ -283,6 +283,8 @@ export interface CheckIn {
   coachFeedback?: string
   coachChanges?: string
   status: 'draft' | 'sent'
+  /** weekly (default) or a short daily check-in in the same format */
+  kind?: 'weekly' | 'daily'
   createdAt: number
   updatedAt: number
 }
@@ -351,6 +353,8 @@ export interface Settings {
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */
   role?: 'coach' | 'trainee'
   /** cloud account (Supabase) — set after sign-in */
+  /** names of the four photo stations (keys are photo categories, so history stays) */
+  photoStations?: Partial<Record<'front' | 'side' | 'back' | 'classic', string>>
   /** paid access period, as last confirmed by the server (trainees only) */
   access?: { ok: boolean; until?: string | null; serverNow: number; checkedAt: number }
   cloud?: { userId: string; email?: string; name?: string; role: 'coach' | 'trainee'; coachId?: string; coachName?: string; lastPull?: string; lastPush?: number }

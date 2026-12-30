@@ -6,7 +6,7 @@ import { uid } from '../../lib/id'
 import { useT } from '../../lib/i18n'
 import { useSettings } from '../../db/settings'
 import { todayKey, addDays } from '../../lib/dates'
-import { prefillCheckIn, checkInText, CHECKIN_LABELS } from '../../lib/checkin'
+import { prefillCheckIn, checkInText, checkInLabels, type CheckInKind } from '../../lib/checkin'
 import { compressImage } from '../../lib/image'
 import { PageHeader, Card, Button, Field, TextArea, TextInput, Chip, Empty, confirmAsk, toast } from '../../components/ui'
 import { BlobImage } from '../../components/BlobImage'
@@ -30,23 +30,23 @@ export default function CheckInPage() {
     if (draft) setCi(draft)
   }, [history, ci, auto])
 
-  const startNew = async () => {
-    const fields = await prefillCheckIn(todayKey(), s)
-    const n: CheckIn = { id: uid(), date: todayKey(), fields, photoIds: [], status: 'draft', createdAt: Date.now(), updatedAt: Date.now() }
+  const startNew = async (kind: CheckInKind) => {
+    const fields = await prefillCheckIn(todayKey(), s, kind)
+    const n: CheckIn = { id: uid(), date: todayKey(), fields, photoIds: [], status: 'draft', kind, createdAt: Date.now(), updatedAt: Date.now() }
     await db.checkins.add(n); setCi(n)
   }
   const save = async (next: CheckIn) => { setCi(next); await db.checkins.put({ ...next, updatedAt: Date.now() }) }
   const refill = async () => {
     if (!ci) return
     if (!(await confirmAsk(t('למשוך מחדש את הנתונים מהשבוע? שדות שמילאת ידנית יוחלפו.', 'Re-pull this week\'s data? Manually edited fields will be replaced.'), t('משוך', 'Pull'), false))) return
-    const fields = await prefillCheckIn(ci.date, s)
+    const fields = await prefillCheckIn(ci.date, s, ci.kind)
     await save({ ...ci, fields: { ...fields, feedback: ci.fields.feedback, questions: ci.fields.questions } })
   }
-  const copy = async () => { if (!ci) return; await navigator.clipboard.writeText(checkInText(ci.fields)); toast(t('הועתק — אפשר להדביק למאמן', 'Copied — paste it to your coach')) }
+  const copy = async () => { if (!ci) return; await navigator.clipboard.writeText(checkInText(ci.fields, ci.kind)); toast(t('הועתק — אפשר להדביק למאמן', 'Copied — paste it to your coach')) }
   const share = async () => {
     if (!ci) return
     const files = await Promise.all(photos.map((p, i) => new File([p.blob], `checkin-${ci.date}-${i + 1}.jpg`, { type: 'image/jpeg' })))
-    const data: ShareData = { title: `Check-in ${ci.date}`, text: checkInText(ci.fields) }
+    const data: ShareData = { title: `Check-in ${ci.date}`, text: checkInText(ci.fields, ci.kind) }
     if (files.length && navigator.canShare?.({ files })) data.files = files
     try { await navigator.share(data) } catch { /* cancelled */ }
   }
@@ -57,17 +57,17 @@ export default function CheckInPage() {
       <div className="px-4 space-y-3">
         <div className="flex gap-2 no-print"><Chip active={tab === 'edit'} onClick={() => setTab('edit')}>{t('צ׳ק אין נוכחי', 'Current')}</Chip><Chip active={tab === 'history'} onClick={() => setTab('history')}>{t('היסטוריה', 'History')} ({history.length})</Chip></div>
         {tab === 'edit' && (!ci ? (
-          <Empty action={<Button size="lg" onClick={startNew}>{t('צור צ׳ק אין לשבוע הזה', "Create this week's check-in")}</Button>}>{t('הטופס יתמלא אוטומטית מהנתונים שהזנת ב-7 הימים האחרונים. כל שדה ניתן לעריכה.', 'Prefilled from the last 7 days. Every field is editable.')}</Empty>
+          <Empty action={<div className="grid gap-2 w-full max-w-xs mx-auto"><Button size="lg" onClick={() => startNew('weekly')}>{t('צ׳ק אין שבועי', 'Weekly check-in')}</Button><Button size="lg" variant="soft" onClick={() => startNew('daily')}>{t('צ׳ק אין יומי', 'Daily check-in')}</Button></div>}>{t('הטופס מתמלא לבד ממה שהזנת: השבועי מ-7 הימים האחרונים, היומי מהיום. כל שדה ניתן לעריכה.', 'Prefilled from what you logged: weekly from the last 7 days, daily from today. Every field is editable.')}</Empty>
         ) : (
           <div className="print-area space-y-3">
             <Card>
               <div className="flex justify-between items-center no-print">
-                <span className="text-xs text-mute">{ci.status === 'sent' ? '✓ ' + t('סומן כנשלח', 'marked sent') : t('טיוטה — נשמרת אוטומטית', 'Draft — autosaved')}</span>
+                <span className="text-xs text-mute">{ci.kind === 'daily' ? t('יומי · ', 'Daily · ') : t('שבועי · ', 'Weekly · ')}{ci.status === 'sent' ? '✓ ' + t('סומן כנשלח', 'marked sent') : t('טיוטה — נשמרת אוטומטית', 'Draft — autosaved')}</span>
                 <Button size="sm" variant="ghost" onClick={refill}>↻ {t('משוך נתונים', 'Re-pull data')}</Button>
               </div>
-              <h2 className="display text-xl mt-1 hidden print:block">Weekly Check-in — {ci.fields.checkInDate}</h2>
+              <h2 className="display text-xl mt-1 hidden print:block">{ci.kind === 'daily' ? 'Daily' : 'Weekly'} Check-in — {ci.fields.checkInDate}</h2>
               <div className="space-y-3 mt-2" dir="ltr">
-                {CHECKIN_LABELS.map(([k, label]) => (
+                {checkInLabels(ci.kind).map(([k, label]) => (
                   <Field key={k} label={<span className="text-silver font-semibold">{label}</span>}>
                     {LONG.has(k) ? <TextArea dir="ltr" value={ci.fields[k]} onChange={(v) => save({ ...ci, fields: { ...ci.fields, [k]: v } })} rows={2} />
                       : <TextInput dir="ltr" value={ci.fields[k]} onChange={(v) => save({ ...ci, fields: { ...ci.fields, [k]: v } })} />}
@@ -107,7 +107,7 @@ export default function CheckInPage() {
         ))}
         {tab === 'history' && (history.length ? history.map((h) => (
           <Card key={h.id} onClick={() => { setCi(h); setTab('edit') }}>
-            <div className="flex justify-between"><b className="num">{h.date}</b><span className="text-xs text-mute">{h.status === 'sent' ? '✓ sent' : 'draft'}</span></div>
+            <div className="flex justify-between"><b className="num">{h.date} <span className="text-xs font-normal text-mute">{h.kind === 'daily' ? t('יומי', 'daily') : t('שבועי', 'weekly')}</span></b><span className="text-xs text-mute">{h.status === 'sent' ? '✓ sent' : 'draft'}</span></div>
             <div className="text-xs text-mute ltr text-start">{h.fields.thisWeekLbs && `${h.fields.thisWeekLbs} lbs`}{h.coachFeedback && ' · 💬 feedback'}{h.coachChanges && ' · ✎ changes'}</div>
           </Card>)) : <Empty>{t('אין היסטוריה.', 'No history.')}</Empty>)}
       </div>
