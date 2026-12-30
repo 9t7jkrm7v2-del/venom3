@@ -85,6 +85,10 @@ export default function SettingsPage() {
           <Button variant="soft" className="w-full mt-2" onClick={() => nav('/more/backup')}>{t('לגיבוי', 'Backup')}</Button>
         </Card>
         {!s.onboarded && <Button className="w-full" onClick={() => { saveSettings({ onboarded: true }); nav('/') }}>{t('סיימתי הגדרה ראשונית ✓', 'Finish setup ✓')}</Button>}
+        <div className="flex justify-center gap-6 text-xs text-mute">
+          <button className="min-h-[44px]" onClick={() => nav('/legal/terms')}>{t('תנאי שימוש', 'Terms')}</button>
+          <button className="min-h-[44px]" onClick={() => nav('/legal/privacy')}>{t('מדיניות פרטיות', 'Privacy')}</button>
+        </div>
         <div className="text-center text-xs text-mute py-4 ltr">VENOM 3.0 · BUILT TO EVOLVE</div>
       </div>
     </div>
