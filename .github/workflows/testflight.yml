@@ -1,0 +1,36 @@
+# Builds the iPhone app, signs it with Apple's cloud signing and uploads it to TestFlight.
+# Runs only when started by hand. It never submits anything to App Review.
+name: Upload to TestFlight
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: testflight
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: All four secrets are there
+        env: { KEY: '${{ secrets.ASC_KEY_P8 }}' }
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID TEAM_ID KEY; do [ -n "${!v}" ] || { echo "::error::missing secret for $v"; exit 1; }; done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run build:ios
+      - run: ios/archive.sh "$RUNNER_TEMP/App.xcarchive" "$TEAM_ID" "$GITHUB_RUN_NUMBER"
+      - name: Sign and upload
+        env: { KEY: '${{ secrets.ASC_KEY_P8 }}' }
+        run: |
+          P="$RUNNER_TEMP/key.p8"; (umask 077; printf '%s\n' "$KEY" > "$P")
+          trap 'rm -f "$P"' EXIT
+          sed "s/TEAM_ID/$TEAM_ID/" ios/ExportOptions.plist > "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/out" -allowProvisioningUpdates \
+            -authenticationKeyPath "$P" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
