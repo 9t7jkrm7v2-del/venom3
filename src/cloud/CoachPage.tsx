@@ -7,7 +7,7 @@ import { useT } from '../lib/i18n'
 import { todayKey, addDays, shortDate } from '../lib/dates'
 import { totals, sum } from '../lib/calc'
 import { checkInText } from '../lib/checkin'
-import { PageHeader, Card, Button, Empty, confirmAsk, toast, fmt, cx } from '../components/ui'
+import { PageHeader, Card, Button, Empty, Sheet, confirmAsk, toast, fmt, cx } from '../components/ui'
 import { TrendChart } from '../components/Charts'
 import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta } from '../db/types'
 import { cloud } from './client'
@@ -158,6 +158,8 @@ export function TraineePage() {
   const me = useCoach()
   const [recs, setRecs] = useState<Awaited<ReturnType<typeof traineeRecords>> | null>(null)
   const [assigned, setAssigned] = useState<Awaited<ReturnType<typeof assignedContent>>>([])
+  const [lib, setLib] = useState<'programs' | 'mealPlans' | null>(null)
+  const [q, setQ] = useState('')
   const [name, setName] = useState('')
   const [tab, setTab] = useState<'summary' | 'workouts' | 'food' | 'checkins' | 'plan'>('summary')
   const [openC, setOpenC] = useState<string | null>(null)
@@ -230,23 +232,48 @@ export function TraineePage() {
             {openC === c.id && <pre className="whitespace-pre-wrap text-xs text-silver mt-2 font-sans" dir="auto">{checkInText(c.fields)}</pre>}
           </Card>)) : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
         {tab === 'plan' && (<>
-          <p className="text-xs text-mute">{t('בוחרים מה לשלוח מהתוכניות והתפריטים שבנית אצלך. אחרי עריכה — לוחצים "שלח שוב" כדי לעדכן אצל המתאמן.', 'Pick from your own plans/menus. After editing, tap "Send again" to update.')}</p>
-          {([['programs', programs], ['mealPlans', menus]] as const).map(([kind, rows]) => (
-            <Card key={kind} title={t(...KIND_LABEL[kind])}>
-              {!rows.length && <div className="text-sm text-mute">{t('אין עדיין — בנה קודם אצלך.', 'None yet — build one first.')}</div>}
-              {rows.map((r) => (
-                <div key={r.id} className="flex items-center justify-between gap-2 py-2 border-b border-line last:border-0">
-                  <span className="truncate" dir="auto">{r.name}</span>
+          <Card title={t('מה נשלח למתאמן', 'Sent to this trainee')}>
+            {!assigned.filter((a) => a.kind !== 'supplements').length && <div className="text-sm text-mute">{t('עוד לא נשלחה תוכנית או תפריט.', 'No plan or menu sent yet.')}</div>}
+            {assigned.filter((a) => a.kind !== 'supplements').map((a) => {
+              const local = (a.kind === 'programs' ? programs : menus).find((r) => r.id === a.id)
+              return (
+                <div key={a.kind + a.id} className="flex items-center justify-between gap-2 py-2 border-b border-line last:border-0">
+                  <div className="min-w-0"><div className="truncate" dir="auto">{local?.name ?? a.data.name ?? '—'}</div><div className="text-[11px] text-mute">{t(...KIND_LABEL[a.kind])}</div></div>
                   <div className="flex gap-1 shrink-0">
-                    <Button size="sm" variant={isSent(kind, r) ? 'soft' : 'primary'} onClick={() => send(kind, [r])}>{isSent(kind, r) ? t('שלח שוב', 'Send again') : t('שלח', 'Send')}</Button>
-                    {isSent(kind, r) && <Button size="sm" variant="ghost" className="text-bad" onClick={async () => { if (await confirmAsk(t('להסיר מהמתאמן?', 'Remove from trainee?'), t('הסר', 'Remove'))) { await unassignContent(await cloud(), me.userId, id, kind, r.id); setAssigned(await assignedContent(await cloud(), id)) } }}>{t('הסר', 'Remove')}</Button>}
+                    {local && <Button size="sm" variant="soft" onClick={() => send(a.kind, [local])}>{t('שלח שוב', 'Send again')}</Button>}
+                    <Button size="sm" variant="ghost" className="text-bad" onClick={async () => { if (await confirmAsk(t('להסיר מהמתאמן?', 'Remove from trainee?'), t('הסר', 'Remove'))) { await unassignContent(await cloud(), me.userId, id, a.kind, a.id); setAssigned(await assignedContent(await cloud(), id)) } }}>{t('הסר', 'Remove')}</Button>
                   </div>
-                </div>))}
-            </Card>))}
+                </div>)
+            })}
+            <p className="text-[11px] text-mute mt-2">{t('ערכת תוכנית אצלך? "שלח שוב" מעדכן אותה אצל המתאמן.', 'Edited a plan? "Send again" updates it for the trainee.')}</p>
+          </Card>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => { setQ(''); setLib('programs') }} className="card p-4 text-center glow"><div className="text-2xl">🏋️</div><div className="font-bold mt-1">{t('מאגר התוכניות', 'Plan library')}</div><div className="text-[11px] text-mute num">{programs.length} {t('תוכניות', 'plans')}</div></button>
+            <button onClick={() => { setQ(''); setLib('mealPlans') }} className="card p-4 text-center glow"><div className="text-2xl">🍽️</div><div className="font-bold mt-1">{t('מאגר התפריטים', 'Menu library')}</div><div className="text-[11px] text-mute num">{menus.length} {t('תפריטים', 'menus')}</div></button>
+          </div>
           <Card title={t('תוספים', 'Supplements')}>
             <div className="text-sm text-silver mb-2">{supps.map((x) => x.name).join(' · ') || t('אין תוספים פעילים', 'No active supplements')}</div>
             <Button size="sm" disabled={!supps.length} onClick={() => send('supplements', supps)}>{t('שלח את רשימת התוספים', 'Send supplement list')}</Button>
           </Card>
+          <Sheet open={!!lib} onClose={() => setLib(null)} title={lib === 'programs' ? t('מאגר התוכניות', 'Plan library') : t('מאגר התפריטים', 'Menu library')}>
+            {lib && (() => {
+              const rows = (lib === 'programs' ? programs : menus).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()))
+              return (<div className="space-y-2">
+                <input className="field" dir="auto" placeholder={t('חיפוש…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} />
+                {!rows.length && <div className="text-sm text-mute py-4 text-center">{t('אין כאן עדיין. בנה אצלך תוכנית או תפריט.', 'Nothing here yet. Build one first.')}</div>}
+                {rows.map((r) => {
+                  const sent = isSent(lib, r)
+                  const sub = lib === 'programs' ? `${(r as { days: { isRest: boolean }[] }).days.filter((d) => !d.isRest).length} ${t('ימי אימון', 'training days')}` : `${fmt((r as { kcal?: number }).kcal)} kcal`
+                  return (
+                    <div key={r.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-2/70 p-3">
+                      <div className="min-w-0"><div className="font-semibold truncate" dir="auto">{r.name}</div><div className="text-[11px] text-mute num">{sub}</div></div>
+                      {sent ? <span className="text-xs text-neon shrink-0">✓ {t('נשלח', 'Sent')}</span>
+                        : <Button size="sm" className="shrink-0" onClick={async () => { await send(lib, [r]); setLib(null) }}>{t('שלח', 'Send')}</Button>}
+                    </div>)
+                })}
+              </div>)
+            })()}
+          </Sheet>
         </>)}
       </div>
     </div>

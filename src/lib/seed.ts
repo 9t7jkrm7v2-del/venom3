@@ -11,7 +11,7 @@ import { currentRole } from '../db/role'
 /** Bump when a seed file changes: only items whose seedId is missing get added, so user edits/deletions are never overwritten. */
 export const FOOD_SEED_VERSION = 2
 export const EXERCISE_SEED_VERSION = 2
-export const PROGRAM_SEED_VERSION = 1
+export const PROGRAM_SEED_VERSION = 2
 
 type SeedFood = { id: string; name_he: string; name_en: string; category: string; state: string; basis_g: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number; kosher_type: string; verification_status?: string }
 type SeedEx = {
@@ -81,7 +81,8 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
   // so they show up as options and never replace the active plan. Deleted templates are not re-added.
   if ((seeds.programs ?? 0) < PROGRAM_SEED_VERSION && currentRole() === 'coach') {
     const have = new Set((await db.programs.toArray()).map((p) => p.id))
-    const add = (programsSeed.items as unknown as Program[]).filter((p) => !have.has(p.id)).map((p) => ({ ...structuredClone(p), createdAt: 1767225600000, updatedAt: 1767225600000 }))
+    const from = seeds.programs ?? 0 // only templates newer than what this device already got (a deleted one is not re-added)
+    const add = (programsSeed.items as unknown as (Program & { since: number })[]).filter((p) => p.since > from && !have.has(p.id)).map(({ since: _s, ...p }) => ({ ...structuredClone(p), createdAt: 1767225600000, updatedAt: 1767225600000 }))
     await db.programs.bulkAdd(add); programs = add.length
     seeds.programs = PROGRAM_SEED_VERSION
   }
