@@ -17,3 +17,18 @@ describe('my active plan', () => {
     expect((await activeProgram())?.id).toBe(trainee.id)
   })
 })
+
+describe('calendar follows the active rotation', () => {
+  it('each date shows the rotation day of the chosen plan', async () => {
+    const { pickProgram, dayFor } = await import('../db/training')
+    const { newProgram } = await import('../db/training')
+    const a = newProgram('A'), b = newProgram('B')
+    a.days = [{ id: 'd1', name: 'Push', isRest: false, exercises: [] }, { id: 'd2', name: 'Pull', isRest: false, exercises: [] }, { id: 'd3', name: 'Rest', isRest: true, exercises: [] }] as never
+    a.rotation = { anchor: '2026-12-30', order: ['d1', 'd2', 'd3'] } as never
+    b.updatedAt = a.updatedAt + 1000 // newer, but not chosen
+    const pick = (d: string) => dayFor(pickProgram([a, b], a.id, d), d)?.name
+    expect([pick('2026-12-30'), pick('2026-12-31'), pick('2027-01-01'), pick('2027-01-02')]).toEqual(['Push', 'Pull', 'Rest', 'Push'])
+    a.rotation = { anchor: '2026-12-29', order: ['d1', 'd2', 'd3'] } as never // changing the rotation moves the calendar
+    expect(pick('2026-12-30')).toBe('Pull')
+  })
+})

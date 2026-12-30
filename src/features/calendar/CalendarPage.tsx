@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
+import { dayFor, pickProgram } from '../../db/training'
 import type { CalEvent, EventType } from '../../db/types'
 import { uid } from '../../lib/id'
 import { useT, WEEKDAYS_HE, WEEKDAYS_EN } from '../../lib/i18n'
@@ -28,8 +29,8 @@ export default function CalendarPage() {
     ])
     const out: Item[] = []
     for (const d of rangeKeys(b.from, b.to)) {
-      const prog = programs.filter((p) => !p.archived && (!p.startDate || p.startDate <= d) && (!p.endDate || p.endDate >= d)).sort((x, y) => y.updatedAt - x.updatedAt)[0]
-      const day = prog?.days.find((x) => x.id === prog.weekMap[weekdayOfKey(d)])
+      // the workout planned for this date, from the active plan's rotation (or its weekly map)
+      const day = dayFor(pickProgram(programs, s.activeProgramId, d), d)
       const sess = sessions.filter((x) => x.date === d && x.status === 'done')
       if (sess.length) sess.forEach((x) => out.push({ key: x.id, date: d, type: 'training', title: x.name, done: true }))
       else if (day) out.push({ key: `p${d}`, date: d, type: day.isRest ? 'rest' : 'training', title: day.name })
@@ -44,7 +45,7 @@ export default function CalendarPage() {
     }
     events.forEach((e) => out.push({ key: e.id, date: e.date, type: e.type, title: `${e.time ? e.time + ' ' : ''}${e.title}`, done: e.done, event: e }))
     return out
-  }, [range.from, range.to, s.checkInWeekday]) ?? []
+  }, [range.from, range.to, s.checkInWeekday, s.activeProgramId]) ?? []
   const wd = lang === 'he' ? WEEKDAYS_HE : WEEKDAYS_EN
   const step = (n: number) => setAnchor(view === 'day' ? addDays(anchor, n) : view === 'week' ? addDays(anchor, 7 * n) : (() => { const d = new Date(anchor + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10) })())
   const ItemRow = ({ i, compact }: { i: Item; compact?: boolean }) => (
