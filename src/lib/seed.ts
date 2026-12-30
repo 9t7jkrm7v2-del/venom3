@@ -1,4 +1,5 @@
 import { db } from '../db/db'
+import { rekeySets } from './exKey'
 import { getSettings, saveSettings } from '../db/settings'
 import type { Food, LibraryExercise, KosherType, CookState } from '../db/types'
 import foodsSeed from '../data/foods.seed.json'
@@ -93,6 +94,7 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
     seeds.foods = FOOD_SEED_VERSION
   }
   if ((seeds.foodFix ?? 0) < FOOD_FIX_VERSION) { foods += await fixFoodLibrary(); seeds.foodFix = FOOD_FIX_VERSION }
+  if ((seeds.setKeys ?? 0) < 1) { await rekeySets(); seeds.setKeys = 1 }
   if ((seeds.exercises ?? 0) < EXERCISE_SEED_VERSION) {
     const existing = await db.exercises.toArray()
     const ids = new Set(existing.map((e) => e.seedId).filter(Boolean)), names = new Set(existing.map((e) => e.name.toLowerCase()))
@@ -101,6 +103,6 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
     await db.exercises.bulkAdd(add); exercises = add.length
     seeds.exercises = EXERCISE_SEED_VERSION
   }
-  if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises || seeds.foodFix !== s.seeds?.foodFix) await saveSettings({ seeds })
+  if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises || seeds.foodFix !== s.seeds?.foodFix || seeds.setKeys !== s.seeds?.setKeys) await saveSettings({ seeds })
   return { foods, exercises }
 }

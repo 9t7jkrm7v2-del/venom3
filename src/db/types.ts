@@ -89,7 +89,7 @@ export interface SetLog {
   sessionId: ID
   date: DateKey
   ts: number
-  exerciseKey: string // normalized exercise name: history across programs
+  exerciseKey: string // stable exercise id (library English name; Hebrew/spelling variants map to it): history across programs
   exerciseName: string
   sessionExerciseId: ID
   muscle?: string
@@ -349,7 +349,7 @@ export interface Settings {
   bgPhotoId?: string
   bgStrength: number // 0-100 visibility of the photo
   /** built-in libraries already seeded (version per library) */
-  seeds?: { foods?: number; exercises?: number; programs?: number; menus?: number; foodFix?: number }
+  seeds?: { foods?: number; exercises?: number; programs?: number; menus?: number; foodFix?: number; setKeys?: number }
   /** the plan the user picked as their own active plan (otherwise: most recently edited) */
   activeProgramId?: ID
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */

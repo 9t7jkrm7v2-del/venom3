@@ -1,7 +1,8 @@
 import { db } from './db'
 import { uid } from '../lib/id'
 import { todayKey, weekdayOfKey, diffDays } from '../lib/dates'
-import { normalizeExercise, detectPR } from '../lib/calc'
+import { detectPR } from '../lib/calc'
+import { exerciseKey } from '../lib/exKey'
 import type { Program, ProgramDay, PlanExercise, PlanSet, WorkoutSession, SetLog, SessionExercise } from './types'
 
 export const newSet = (p: Partial<PlanSet> = {}): PlanSet => ({ type: 'working', ...p, id: uid() })
@@ -82,7 +83,7 @@ export async function updateSession(id: string, patch: Partial<WorkoutSession>) 
 
 /** Save one set immediately. Returns detected PR kinds. */
 export async function logSet(session: WorkoutSession, ex: SessionExercise, setIndex: number, data: Partial<SetLog>): Promise<{ log: SetLog; prs: string[] }> {
-  const key = normalizeExercise(ex.name)
+  const key = await exerciseKey(ex.name)
   const existing = await db.sets.where('sessionId').equals(session.id).filter((s) => s.sessionExerciseId === ex.id && s.setIndex === setIndex).first()
   const log: SetLog = {
     id: existing?.id ?? uid(), sessionId: session.id, date: session.date, ts: Date.now(), exerciseKey: key, exerciseName: ex.name,
@@ -99,7 +100,7 @@ export async function deleteSetLog(id: string) { await db.sets.delete(id) }
 
 /** Last finished session's sets for an exercise (excluding a given session). */
 export async function previousSets(exerciseName: string, excludeSessionId?: string): Promise<SetLog[]> {
-  const key = normalizeExercise(exerciseName)
+  const key = await exerciseKey(exerciseName)
   const all = await db.sets.where('exerciseKey').equals(key).filter((s) => s.sessionId !== excludeSessionId).toArray()
   if (!all.length) return []
   const lastSession = all.reduce((a, b) => (b.ts > a.ts ? b : a)).sessionId

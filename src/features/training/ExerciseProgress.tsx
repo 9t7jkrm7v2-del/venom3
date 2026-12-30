@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
+import { exerciseKeySync } from '../../lib/exKey'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
 import { useT } from '../../lib/i18n'
@@ -12,7 +13,7 @@ import { useExName } from '../../lib/exName'
 export default function ExerciseProgress() {
   const xn = useExName()
   const { key = '' } = useParams()
-  const k = decodeURIComponent(key)
+  const k = exerciseKeySync(decodeURIComponent(key))
   const { t } = useT()
   const nav = useNavigate()
   const unit = useUnit()
