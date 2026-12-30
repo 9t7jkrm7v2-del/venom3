@@ -15,3 +15,11 @@ export function accessState(s: Settings, deviceNow = Date.now()): { locked: bool
   if (until === undefined) return { locked: false }
   return { locked: now >= until, until, daysLeft: Math.ceil((until - now) / 86400000) }
 }
+
+/**
+ * When coaching ends, everything the coach provides closes (plan, menu, supplements, check-in),
+ * while the person's own data and diary stay reachable. A list of what stays open, so a new screen is closed by default.
+ */
+const OPEN = ['/body', '/evolve', '/schedule', '/train/session', '/train/exercise', '/profile', '/tools', '/legal', '/join',
+  '/more/timers', '/more/recovery', '/more/cardio', '/more/tasks', '/more/backup', '/more/settings', '/more/calendar', '/more/pro']
+export const openWhenLocked = (path: string) => OPEN.some((p) => path === p || path.startsWith(p + '/'))

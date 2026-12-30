@@ -1,5 +1,7 @@
 import { isNative } from '../native/platform'
-import { currentRole, LockedError } from '../db/role'
+import { currentRole, LockedError, LOCKED_TABLES } from '../db/role'
+import { getSettings } from '../db/settings'
+import { accessState } from './access'
 import { db, TABLE_NAMES, type TableName } from '../db/db'
 import { blobToDataURL, dataURLToBlob } from './image'
 import { toCSV } from './importParse'
@@ -11,8 +13,10 @@ const PK: Record<TableName, string> = Object.fromEntries(TABLE_NAMES.map((t) => 
 
 export async function exportAll(opts: { includePhotos: boolean }): Promise<Backup> {
   const tables: Backup['tables'] = {}
+  const locked = accessState(await getSettings()).locked
   for (const name of TABLE_NAMES) {
-    let rows = await db.table(name).toArray()
+    // coaching ended: the export holds the person's own data, without the coach's plans, menus and supplement list
+    let rows = locked && (LOCKED_TABLES as readonly string[]).includes(name) ? [] : await db.table(name).toArray()
     if (name === 'photos') rows = opts.includePhotos ? await Promise.all(rows.map(async (p) => ({ ...p, blob: await blobToDataURL(p.blob) }))) : []
     tables[name] = rows
   }
