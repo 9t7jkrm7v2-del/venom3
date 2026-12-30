@@ -16,6 +16,8 @@ import Home from './features/home/Home'
 import { useIsTrainee } from './db/role'
 import { useCloudSync } from './cloud/useCloud'
 
+import { AuthGate } from './cloud/AuthGate'
+import { Onboarding } from './cloud/Onboarding'
 function CoachOnly({ children, to }: { children: React.ReactNode; to: string }) {
   return useIsTrainee() ? <Navigate to={to} replace /> : <>{children}</>
 }
@@ -43,6 +45,7 @@ const TasksPage = lazy(() => import('./features/more/TasksPage'))
 const Tools = lazy(() => import('./features/more/More'))
 const Analytics = lazy(() => import('./features/evolve/Analytics'))
 const CoachPage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.CoachPage })))
+const Legal = lazy(() => import('./features/legal/Legal'))
 const JoinPage = lazy(() => import('./cloud/JoinPage'))
 const TraineePage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.TraineePage })))
 
@@ -121,6 +124,7 @@ export default function App() {
                 <Route path="/coach" element={<CoachOnly to="/"><CoachPage /></CoachOnly>} />
                 <Route path="/coach/:id" element={<CoachOnly to="/"><TraineePage /></CoachOnly>} />
                 <Route path="/join/:token" element={<JoinPage />} />
+                <Route path="/legal/:which" element={<Legal />} />
                 <Route path="*" element={<Home />} />
               </Routes>
             </Suspense>
@@ -132,6 +136,8 @@ export default function App() {
           <UpdatePrompt />
           <InstallGate />
           <LockScreen />
+          <AuthGate />
+          <Onboarding />
           <Toaster />
           <ConfirmHost />
           {splash && <Splash onDone={() => { setSplash(false); sessionStorage.setItem('venom.splash', '1') }} />}

@@ -1,0 +1,9 @@
+-- Sign-up only by invitation. Runs connected as a separate login role, like Supabase's auth server.
+\set ON_ERROR_STOP on
+create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$ begin if not cond then raise exception 'FAIL: %', msg; end if; raise notice 'ok: %', msg; end $$;
+do $$ begin begin insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000f1', 'nocode@test'); raise exception 'FAIL: signed up without invite'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: sign-up without an invite is refused'; end; end $$;
+do $$ begin begin insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000f2', 'bad@test', '{"invite_code":"FFFFFFFFFF"}'); raise exception 'FAIL: signed up with a wrong code'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: sign-up with a wrong code is refused'; end; end $$;
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000f3', 'code@test', '{"invite_code":" abcde12345 ","display_name":"Code"}');
+do $$ begin begin insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000f4', 'reuse2@test', '{"invite_code":"ABCDE12345"}'); raise exception 'FAIL: code reused'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: a used code cannot sign up again'; end; end $$;
+do $$ begin begin insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000f5', 'exp@test', '{"invite_code":"EEEEE00000"}'); raise exception 'FAIL: expired code'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: an expired code is refused'; end; end $$;
+\echo ALL SIGNUP CHECKS PASSED

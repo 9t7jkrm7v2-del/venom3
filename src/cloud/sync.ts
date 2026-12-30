@@ -223,3 +223,21 @@ export async function unassignContent(sb: SupabaseClient, coachId: string, train
   const { error } = await sb.from('coach_content').update({ deleted: true, coach_id: coachId }).eq('trainee_id', traineeId).eq('kind', kind).eq('id', id)
   if (error) throw new Error(error.message)
 }
+
+// ── onboarding (intake + health declaration + terms) ──
+export type InviteCodeCheck = { valid: boolean; coach?: string; label?: string }
+export async function checkInviteCode(sb: SupabaseClient, code: string): Promise<InviteCodeCheck> {
+  const { data, error } = await sb.rpc('check_invite_code', { invite_code: code })
+  if (error) throw error
+  return data as InviteCodeCheck
+}
+export type OnboardingRow = { user_id: string; intake: Record<string, unknown>; health: Record<string, unknown>; terms_version: string; terms_accepted_at: string; updated_at: string }
+export async function fetchOnboarding(sb: SupabaseClient, userId: string): Promise<OnboardingRow | null> {
+  const { data, error } = await sb.from('onboarding').select('*').eq('user_id', userId).maybeSingle()
+  if (error) throw error
+  return data as OnboardingRow | null
+}
+export async function saveOnboarding(sb: SupabaseClient, userId: string, row: { intake: object; health: object; terms_version: string }) {
+  const { error } = await sb.from('onboarding').upsert({ user_id: userId, ...row })
+  if (error) throw error
+}

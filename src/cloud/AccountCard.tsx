@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '../lib/i18n'
 import { useSettings, saveSettings } from '../db/settings'
-import { Button, Field, TextInput, Toggle, toast, cx } from '../components/ui'
+import { Button, Field, Toggle, Sheet, toast } from '../components/ui'
 import { Icon } from '../components/Icons'
 import { cloud } from './client'
 import { cloudConfigured } from './config'
 import { startCloud } from './useCloud'
-import { unbindUser } from '../db/db'
+import { unbindUser, eraseLocalAccount } from '../db/db'
 import { syncNow, setTracking, outboxSize } from './sync'
 
 /** Two-step sign-in (authenticator app). Required by the server for coach access. */
@@ -80,10 +80,10 @@ export function AccountCard() {
   const { t } = useT()
   const s = useSettings()
   const nav = useNavigate()
-  const [mode, setMode] = useState<'in' | 'up'>('in')
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [name, setName] = useState('')
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const [del, setDel] = useState(false)
   const [msg, setMsg] = useState('')
   const hasSession = useHasSession()
   if (!cloudConfigured()) return null
@@ -93,24 +93,8 @@ export function AccountCard() {
   if (!c) return (
     <section className="card p-4 space-y-3">
       <div className="flex items-center gap-2"><Icon name="user" className="size-5 text-neon" /><b>{t('חשבון וסנכרון', 'Account & sync')}</b></div>
-      <p className="text-xs text-mute">{t('מתחברים כדי לקבל תוכנית מהמאמן ולשלוח לו את האימונים, האוכל, המשקל והצ׳ק אין. תמונות גוף נשארות רק בטלפון.', 'Sign in to get your plan from your coach and share workouts, food, weight and check-ins. Body photos stay on the phone.')}</p>
-      <div className="flex gap-2">{(['in', 'up'] as const).map((m) => <button key={m} onClick={() => setMode(m)} className={cx('flex-1 py-2 rounded-xl text-sm font-semibold', mode === m ? 'bg-venom text-white' : 'bg-surface-2 text-mute')}>{m === 'in' ? t('כניסה', 'Sign in') : t('הרשמה', 'Sign up')}</button>)}</div>
-      {mode === 'up' && <Field label={t('שם', 'Name')}><TextInput value={name} onChange={setName} /></Field>}
-      <Field label={t('אימייל', 'Email')}><input className="field ltr" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} /></Field>
-      <Field label={t('סיסמה (לפחות 10 תווים)', 'Password (10+ chars)')}><input className="field ltr" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
-      {msg && <div className="text-sm text-warn">{msg}</div>}
-      <Button size="lg" className="w-full" disabled={busy || !email || pw.length < (mode === 'up' ? 10 : 1)} onClick={() => run(async () => {
-        const sb = await cloud()
-        if (mode === 'up') {
-          const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { display_name: name.trim() || undefined } } })
-          if (error) throw error
-          if (!data.session) { setMsg(t('נשלח אליך מייל אימות. אחרי האישור חזור לכאן והתחבר.', 'Check your email to confirm, then sign in here.')); return }
-        } else {
-          const { error } = await sb.auth.signInWithPassword({ email, password: pw })
-          if (error) throw error
-        }
-        setPw(''); await startCloud(true); toast(t('מחובר ✓', 'Signed in ✓'))
-      })}>{mode === 'in' ? t('כניסה', 'Sign in') : t('יצירת חשבון', 'Create account')}</Button>
+      <p className="text-xs text-mute">{t('מתחברים כדי לקבל תוכנית מהמאמן ולשלוח לו את האימונים, האוכל, המשקל והצ׳ק אין. הרשמה אפשרית עם קוד הזמנה מהמאמן.', 'Sign in to get your plan from your coach and share your logs. Sign-up needs an invite code from your coach.')}</p>
+      <Button size="lg" className="w-full" onClick={() => { localStorage.removeItem('venom.auth.skip'); location.reload() }}>{t('כניסה / הרשמה', 'Sign in / sign up')}</Button>
     </section>
   )
 
@@ -169,6 +153,25 @@ export function AccountCard() {
           if (unbindUser()) setTimeout(() => location.reload(), 400)
         })}>{t('התנתקות', 'Sign out')}</Button>
       </div>
+      {c.role !== 'coach' && <button className="w-full text-xs text-bad min-h-[44px]" onClick={() => setDel(true)}>{t('מחיקת החשבון וכל הנתונים', 'Delete account and all data')}</button>}
+      <Sheet open={del} onClose={() => { setDel(false); setPw(''); setMsg('') }} title={t('מחיקת חשבון', 'Delete account')}>
+        <div className="space-y-3">
+          <p className="text-sm text-silver">{t('המחיקה סופית ואי אפשר לבטל אותה. יימחקו מהשרת ומהטלפון: החשבון, האימונים, התזונה, המשקל, הצ׳ק אינים, שאלון הפתיחה והתוכניות שהמאמן שלח לך. המאמן לא יראה יותר את הנתונים שלך.', 'This is permanent. Your account and all its data are deleted from the server and this phone.')}</p>
+          <p className="text-xs text-mute">{t('רוצה עותק לפני? גבה קודם בכלים ← גיבוי.', 'Want a copy first? Use Tools → Backup.')}</p>
+          <Field label={t('הסיסמה שלך, לאישור', 'Your password, to confirm')}><input className="field ltr" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+          {msg && <div className="text-sm text-bad">{msg}</div>}
+          <Button variant="danger" size="lg" className="w-full" disabled={busy || !pw} onClick={() => run(async () => {
+            const sb = await cloud()
+            const { error: e1 } = await sb.auth.signInWithPassword({ email: c.email ?? '', password: pw })
+            if (e1) throw new Error(t('הסיסמה שגויה.', 'Wrong password.'))
+            const { error } = await sb.rpc('delete_my_account')
+            if (error) throw new Error(t('המחיקה לא הצליחה. בדוק חיבור ונסה שוב.', 'Could not delete. Check your connection and try again.'))
+            setTracking(false); await sb.auth.signOut({ scope: 'local' }).catch(() => {})
+            await eraseLocalAccount(c.userId); localStorage.setItem('venom.auth.skip', '0')
+            toast(t('החשבון נמחק', 'Account deleted')); setTimeout(() => location.reload(), 600)
+          })}>{busy ? '…' : t('מחק לצמיתות', 'Delete permanently')}</Button>
+        </div>
+      </Sheet>
     </section>
   )
 }

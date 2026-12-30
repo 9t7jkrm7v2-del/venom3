@@ -24,6 +24,7 @@ const KEY = 'venom.install.skip'
 /** Captured at load, before the app rewrites the URL: did we arrive from an email confirmation link? */
 const AUTH_RETURN = typeof location !== 'undefined' ? (() => {
   const all = location.hash + '&' + location.search
+  if (/type=recovery/.test(all)) return undefined // password reset has its own screen (AuthGate)
   if (/error_description=|error_code=/.test(all)) return 'error' as const
   if (/access_token=|type=signup|type=email|[?&]code=|token_hash=/.test(all)) return 'ok' as const
   return undefined

@@ -12,10 +12,11 @@ import { uid } from '../lib/id'
 import suppCatalog from '../data/supplements.catalog.json'
 import { TrendChart } from '../components/Charts'
 import { Icon } from '../components/Icons'
+import { IntakeCard } from './IntakeCard'
 import { CheckInReport, weightKg, type TraineeData } from './CheckInReport'
 import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Supplement, SuppSlot, Cardio } from '../db/types'
 import { cloud } from './client'
-import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess } from './sync'
+import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess, fetchOnboarding, type OnboardingRow } from './sync'
 import { useExName } from '../lib/exName'
 import { joinUrl, whatsappUrl, inviteMessage, mailtoUrl, waPhone } from './invite'
 
@@ -231,6 +232,7 @@ export function TraineePage() {
   const [name, setName] = useState('')
   const [tab, setTab] = useState<'summary' | 'workouts' | 'food' | 'checkins' | 'plan'>('summary')
   const [openC, setOpenC] = useState<string | null>(null)
+  const [intake, setIntake] = useState<OnboardingRow | null | undefined>(undefined)
   const programs = useLiveQuery(() => db.programs.filter((p) => !p.archived).toArray(), []) ?? []
   const menus = useLiveQuery(() => db.mealPlans.filter((p) => !p.archived).toArray(), []) ?? []
   const supps = useLiveQuery(() => db.supplements.filter((x) => x.active).toArray(), []) ?? []
@@ -239,6 +241,7 @@ export function TraineePage() {
     const { data } = await sb.from('profiles').select('display_name').eq('id', id).maybeSingle(); setName(data?.display_name ?? '')
     setRecs(await traineeRecords(sb, id, ['weights', 'sessions', 'sets', 'foodLogs', 'days', 'checkins', 'cardio'], addDays(todayKey(), -120)))
     setAssigned(await assignedContent(sb, id))
+    setIntake(await fetchOnboarding(sb, id).catch(() => undefined))
   }
   useEffect(() => { if (me) load().catch((e) => toast((e as Error).message, 'err')) }, [id, me?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -272,6 +275,7 @@ export function TraineePage() {
       <div className="px-4 space-y-3">
         {recs === null && <div className="text-center text-mute py-6">…</div>}
         {tab === 'summary' && <AccessCard traineeId={id} />}
+        {tab === 'summary' && <IntakeCard row={intake} />}
         {recs && tab === 'summary' && (<>
           <Card title={t('משקל', 'Weight')}>{d.weights.length > 1 ? <TrendChart data={d.weights.map((w) => ({ date: w.date, kg: w.kg }))} lines={[{ key: 'kg', name: 'kg' }]} height={170} /> : <p className="text-sm text-mute">{d.weights.length ? `${fmt(d.weights[0].kg, 1)} kg · ${shortDate(d.weights[0].date)}` : t('אין שקילות', 'No weigh-ins')}</p>}</Card>
           <Card title={t('השבוע', 'This week')}>

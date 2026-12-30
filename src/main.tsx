@@ -7,6 +7,9 @@ import { seedLibraries } from './lib/seed'
 import { installRoleGuards, loadRole } from './db/role'
 import { installSyncHooks } from './cloud/sync'
 import { isNative } from './native/platform'
+import { captureAuthHash } from './cloud/authHash'
+
+captureAuthHash()
 
 void requestPersistence()
 installRoleGuards()

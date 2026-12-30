@@ -14,3 +14,10 @@ $P -c 'create database t'
 $P -d t -f "$HERE/stub_supabase.sql"
 for m in "$HERE"/../migrations/*.sql; do $P -d t -f "$m"; done
 for f in rls_test invite_links_test role_guard_test access_test library_test; do $P -d t -f "$HERE/$f.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"; done
+# sign-up runs as its own login role, like Supabase's auth server
+$P -d t -c "create role gotrue login; grant usage on schema auth, public, extensions to gotrue; grant insert on auth.users to gotrue;
+  insert into invites (code, coach_id) values ('ABCDE12345', '00000000-0000-0000-0000-00000000000c'), ('DDDDD11111', '00000000-0000-0000-0000-00000000000c');
+  insert into invites (code, coach_id, expires_at) values ('EEEEE00000', '00000000-0000-0000-0000-00000000000c', now() - interval '1 day');"
+psql -h $D -p 55432 -U gotrue -v ON_ERROR_STOP=1 -q -d t -f "$HERE/signup_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
+$P -d t -f "$HERE/onboarding_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
+$P -d t -f "$HERE/delete_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"

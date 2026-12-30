@@ -17,6 +17,11 @@ final class RestAlertUITests: XCTestCase {
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 120))
 
+        let personal = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "שימוש אישי בלי מאמן")).firstMatch
+        XCTAssertTrue(personal.waitForExistence(timeout: 120), "the app must be usable without an account")
+        shot("0-sign-in")
+        personal.tap()
+
         let tools = web.buttons["כל הכלים ←"]
         XCTAssertTrue(tools.waitForExistence(timeout: 120))
         shot("1-home")

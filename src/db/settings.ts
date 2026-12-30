@@ -25,9 +25,12 @@ export async function getSettings(): Promise<Settings> {
   const s = await db.settings.get('app')
   return { ...DEFAULT_SETTINGS, ...s, goals: { ...DEFAULT_SETTINGS.goals, ...s?.goals }, shabbat: { ...DEFAULT_SETTINGS.shabbat, ...s?.shabbat }, profile: { ...s?.profile } }
 }
+/** read-modify-write in one transaction, so two saves at the same moment (sync + seeding) can't undo each other */
 export async function saveSettings(patch: Partial<Settings>) {
-  const cur = await getSettings()
-  await db.settings.put({ ...cur, ...patch, id: 'app' })
+  await db.transaction('rw', db.settings, async () => {
+    const cur = await getSettings()
+    await db.settings.put({ ...cur, ...patch, id: 'app' })
+  })
 }
 export function useSettings(): Settings {
   const s = useLiveQuery(() => getSettings(), [])

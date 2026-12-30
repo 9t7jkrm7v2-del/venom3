@@ -83,6 +83,17 @@ export function unbindUser(): boolean {
   return dbNameFor(undefined, ls(OWNER)) !== db.name
 }
 export const boundUser = () => ls(USER)
+/** After the account was deleted on the server: erase this account's data on the phone too. */
+export async function eraseLocalAccount(userId: string) {
+  localStorage.removeItem(USER)
+  if (ls(OWNER) === userId) {
+    localStorage.removeItem(OWNER)
+    await db.transaction('rw', db.tables, async () => { for (const t of db.tables) await t.clear() })
+  } else {
+    db.close(); await Dexie.delete(`venom3-u-${userId}`)
+  }
+  for (const k of Object.keys(localStorage)) if (k.startsWith('venom.outbox') || k.includes(userId)) localStorage.removeItem(k)
+}
 
 export const TABLE_NAMES = [
   'settings', 'programs', 'sessions', 'sets', 'foods', 'mealPlans', 'foodLogs', 'days', 'savedMeals', 'recipes',
