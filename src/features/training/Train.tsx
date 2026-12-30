@@ -5,11 +5,12 @@ import { db } from '../../db/db'
 import { newProgram, newDay, saveProgram, cloneProgram, startWorkout, activeProgram, dayFor, rotationIndex } from '../../db/training'
 import { todayKey, fmtDuration, shortDate, addDays } from '../../lib/dates'
 import { useT, WEEKDAYS_HE, WEEKDAYS_EN } from '../../lib/i18n'
-import { PageHeader, Card, Button, Sheet, TextInput, Field, Empty, confirmAsk, toast, Chip, cx } from '../../components/ui'
+import { PageHeader, Card, Button, Sheet, TextInput, Field, Empty, confirmAsk, toast, Chip, fmt, cx } from '../../components/ui'
 import { Icon } from '../../components/Icons'
 import { LibraryTab } from './ExerciseLibrary'
-import type { PlanExercise } from '../../db/types'
-import { setVolume, sum } from '../../lib/calc'
+import type { PlanExercise, SetLog } from '../../db/types'
+import { setVolume, sum, isNum, estimate1RM } from '../../lib/calc'
+import { useUnit } from '../../lib/units'
 import { useIsTrainee } from '../../db/role'
 import { useExName } from '../../lib/exName'
 import { saveSettings } from '../../db/settings'
@@ -19,6 +20,7 @@ export default function Train() {
   const { t, lang } = useT()
   const nav = useNavigate()
   const trainee = useIsTrainee()
+  const unit = useUnit()
   const [tab, setTab] = useState<'days' | 'programs' | 'library' | 'history' | 'exercises'>('days')
   const [openDay, setOpenDay] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
@@ -31,6 +33,13 @@ export default function Train() {
   const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').reverse().limit(60).toArray(), []) ?? []
   const allSets = useLiveQuery(() => db.sets.toArray(), []) ?? []
   const exercises = [...new Map(allSets.map((s) => [s.exerciseKey, s.exerciseName])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  // best set per exercise: heaviest weight (ties → more reps), with its date and estimated 1RM
+  const best = new Map<string, SetLog>()
+  for (const x of allSets) {
+    if (!x.completed || x.skipped || !isNum(x.weight) || !x.reps) continue
+    const b = best.get(x.exerciseKey)
+    if (!b || x.weight! > b.weight! || (x.weight === b.weight && x.reps > (b.reps ?? 0))) best.set(x.exerciseKey, x)
+  }
   const active = programs.filter((p) => !p.archived)
   const archived = programs.filter((p) => p.archived)
   const todayDay = dayFor(current, todayKey())
@@ -152,8 +161,10 @@ export default function Train() {
 
         {tab === 'exercises' && (
           exercises.length ? <Card>{exercises.map(([k, n]) => (
-            <button key={k} onClick={() => nav(`/train/exercise/${encodeURIComponent(k)}`)} className="w-full flex justify-between py-2.5 border-b border-line last:border-0 text-start">
-              <span dir="auto">{xn(n)}</span><span className="text-mute">›</span>
+            <button key={k} onClick={() => nav(`/train/exercise/${encodeURIComponent(k)}`)} className="w-full flex items-center justify-between gap-3 py-3 border-b border-line last:border-0 text-start">
+              <span className="min-w-0"><span className="block font-semibold truncate" dir="auto">{xn(n)}</span>
+                {best.get(k) && <span className="block text-[11px] text-mute num">{shortDate(best.get(k)!.date)}{isNum(estimate1RM(best.get(k)!.weight, best.get(k)!.reps)) && ` · 1RM ${t('משוער', 'est.')} ${fmt(unit.show(estimate1RM(best.get(k)!.weight, best.get(k)!.reps)), 0)} ${unit.label}`}</span>}</span>
+              {best.get(k) ? <span className="shrink-0 text-end"><b className="num text-lg ltr inline-block">{fmt(unit.show(best.get(k)!.weight), 1)} <span className="text-xs text-mute">{unit.label}</span> × {best.get(k)!.reps}</b></span> : <span className="text-mute">›</span>}
             </button>))}</Card> : <Empty>{t('שיאים וגרפים יופיעו אחרי האימון הראשון.', 'PRs and charts appear after your first workout.')}</Empty>
         )}
       </div>
