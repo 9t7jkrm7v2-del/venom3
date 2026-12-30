@@ -131,8 +131,8 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
 
 /** my access status from the server, with the server's clock. null if the server does not support it yet. */
 export async function fetchMyAccess(sb: SupabaseClient): Promise<Settings['access'] | null> {
-  const { data, error } = await sb.rpc('my_access')
-  if (error || !data) return null
+  const { data, error } = await sb.rpc('my_access').then((x) => x, () => ({ data: null, error: true }))
+  if (error || !data) return null // offline or server without access support: keep the last known status
   const d = data as { ok: boolean; until: string | null; now: string }
   return { ok: !!d.ok, until: d.until, serverNow: Date.parse(d.now), checkedAt: Date.now() }
 }

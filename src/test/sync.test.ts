@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
 import { installRoleGuards, setRoleFromServer, currentRole } from '../db/role'
-import { saveSettings } from '../db/settings'
+import { saveSettings, getSettings } from '../db/settings'
 import { installSyncHooks, setTracking, pushOutbox, pullCoachContent, outboxSize, enqueueAll, syncNow } from '../cloud/sync'
 
 // tiny stand-in for the parts of supabase-js the sync uses
@@ -66,14 +66,15 @@ describe('cloud sync', () => {
 })
 
 describe('upload consent', () => {
-  function fakeUser(profile: Record<string, unknown>) {
+  function fakeUser(profile: Record<string, unknown>, access?: { ok: boolean; until: string | null }) {
     const upserts: unknown[] = []
     const q: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'gt', 'order', 'in', 'gte']) q[m] = () => q
     q.single = async () => ({ data: profile, error: null })
     q.maybeSingle = async () => ({ data: { display_name: 'Coach' }, error: null })
     q.then = (res: (v: unknown) => void) => res({ data: [], error: null })
-    const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', email: 'a@b.c' } } }) }, from: () => ({ ...q, upsert: async (p: unknown[]) => { upserts.push(...p); return { error: null } } }) }
+    const rpc = async () => (access ? { data: { ...access, now: new Date().toISOString() }, error: null } : { data: null, error: { message: 'no' } })
+    const sb = { rpc, auth: { getUser: async () => ({ data: { user: { id: 'u1', email: 'a@b.c' } } }) }, from: () => ({ ...q, upsert: async (p: unknown[]) => { upserts.push(...p); return { error: null } } }) }
     return { sb: sb as unknown as SupabaseClient, upserts }
   }
   it('an unlinked account uploads nothing until backup is turned on', async () => {
@@ -89,6 +90,7 @@ describe('upload consent', () => {
     await syncNow(f.sb)
     expect(f.upserts.length).toBe(1)
     setTracking(false)
+    await setRoleFromServer('coach')
   })
   it('a trainee linked to a coach shares logs', async () => {
     await pushOutbox(fake().sb, 'drain')
@@ -99,5 +101,22 @@ describe('upload consent', () => {
     await syncNow(f.sb)
     expect(f.upserts.length).toBe(1)
     setTracking(false)
+    await setRoleFromServer('coach')
+  })
+  it('a trainee whose paid period ended keeps logs on the phone and does not sync', async () => {
+    await pushOutbox(fake().sb, 'drain')
+    setTracking(true)
+    await db.weights.add({ id: 'w3', date: '2026-12-16', kg: 70, ts: 2 })
+    await new Promise((r) => setTimeout(r, 350))
+    const f = fakeUser({ id: 'u1', display_name: 'T', role: 'trainee', coach_id: 'c1' }, { ok: false, until: '2026-12-01T00:00:00Z' })
+    expect(await syncNow(f.sb)).toBe('locked')
+    expect(f.upserts.length).toBe(0)
+    expect(outboxSize()).toBe(1)
+    expect((await getSettings()).access?.ok).toBe(false)
+    const g = fakeUser({ id: 'u1', display_name: 'T', role: 'trainee', coach_id: 'c1' }, { ok: true, until: null })
+    await syncNow(g.sb)
+    expect(g.upserts.length).toBe(1)
+    setTracking(false)
+    await setRoleFromServer('coach'); await saveSettings({ access: undefined })
   })
 })
