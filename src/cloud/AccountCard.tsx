@@ -35,6 +35,8 @@ function MfaBox({ onDone }: { onDone: () => void }) {
         <p className="text-xs text-silver">{t('חשבון מאמן רואה את כל המתאמנים, אז השרת דורש קוד מאפליקציית אימות (Google Authenticator / אפליקציית הסיסמאות של אייפון) בכל כניסה.', 'A coach account sees all trainees, so the server requires a code from an authenticator app.')}</p>
         <Button size="sm" onClick={async () => {
           const sb = await cloud()
+          const { data: fl } = await sb.auth.mfa.listFactors()
+          for (const f of fl?.all ?? []) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id })
           const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'VENOM 3.0' })
           if (error) { setErr(error.message); return }
           setSt({ ...st, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri })
@@ -48,12 +50,28 @@ function MfaBox({ onDone }: { onDone: () => void }) {
         <p className="text-xs text-silver">{t('אחרי ההוספה, הקלד כאן את הקוד בן 6 הספרות שמופיע שם:', 'Then type the 6-digit code shown there:')}</p>
       </div>)}
       {st.factorId && (<>
+        {!st.qr && <p className="text-xs text-silver">{t('הקלד את 6 הספרות של VENOM מאפליקציית הסיסמאות / האימות.', 'Type the 6-digit VENOM code from your Passwords / authenticator app.')}</p>}
         <input className="field num ltr text-center text-2xl tracking-[.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" />
         <Button className="w-full" disabled={code.length !== 6} onClick={verify}>{t('אימות', 'Verify')}</Button>
       </>)}
       {err && <div className="text-xs text-bad">{err}</div>}
     </div>
   )
+}
+
+/** Is there a live sign-in on this device? (undefined = still checking). Follows sign-in / sign-out / expiry. */
+function useHasSession(): boolean | undefined {
+  const [has, setHas] = useState<boolean>()
+  useEffect(() => {
+    if (!cloudConfigured()) return
+    let off: (() => void) | undefined
+    void cloud().then(async (sb) => {
+      const { data } = await sb.auth.getSession(); setHas(!!data.session)
+      off = sb.auth.onAuthStateChange((_e, session) => setHas(!!session)).data.subscription.unsubscribe
+    }).catch(() => setHas(false))
+    return () => off?.()
+  }, [])
+  return has
 }
 
 /** Account + sync (Profile). Hidden until a Supabase project is configured. */
@@ -66,6 +84,7 @@ export function AccountCard() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const hasSession = useHasSession()
   if (!cloudConfigured()) return null
   const c = s.cloud
   const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f() } catch (e) { setMsg((e as Error).message) } setBusy(false) }
@@ -91,6 +110,29 @@ export function AccountCard() {
         }
         setPw(''); await startCloud(true); toast(t('מחובר ✓', 'Signed in ✓'))
       })}>{mode === 'in' ? t('כניסה', 'Sign in') : t('יצירת חשבון', 'Create account')}</Button>
+    </section>
+  )
+
+  // the account is remembered on this device but the sign-in expired / was ended → ask to sign in again (local data stays)
+  if (hasSession === false) return (
+    <section className="card p-4 space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="size-11 rounded-2xl grid place-items-center bg-warn/15 text-warn"><Icon name="user" className="size-6" /></span>
+        <div className="flex-1 min-w-0">
+          <div className="font-bold truncate">{c.name || c.email}</div>
+          <div className="text-xs text-warn">{t('החיבור לחשבון פג במכשיר הזה', 'Your sign-in on this device has expired')}</div>
+        </div>
+      </div>
+      <p className="text-xs text-silver">{t('התחבר שוב כדי להמשיך לסנכרן. כל מה שבטלפון נשמר, שום דבר לא נמחק.', 'Sign in again to keep syncing. Everything on this phone is kept.')}</p>
+      <Field label={t('אימייל', 'Email')}><input className="field ltr" type="email" autoComplete="email" value={email || c.email || ''} onChange={(e) => setEmail(e.target.value.trim())} /></Field>
+      <Field label={t('סיסמה', 'Password')}><input className="field ltr" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+      {msg && <div className="text-sm text-warn">{msg}</div>}
+      <Button size="lg" className="w-full" disabled={busy || !pw} onClick={() => run(async () => {
+        const sb = await cloud()
+        const { error } = await sb.auth.signInWithPassword({ email: email || c.email || '', password: pw })
+        if (error) throw new Error(t('מייל או סיסמה שגויים', 'Wrong email or password'))
+        setPw(''); await startCloud(false); toast(t('מחובר ✓', 'Signed in ✓'))
+      })}>{t('התחברות מחדש', 'Sign in again')}</Button>
     </section>
   )
 
