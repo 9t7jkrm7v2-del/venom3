@@ -296,7 +296,7 @@ export function TraineePage() {
         {recs && tab === 'checkins' && (d.checkins.length ? d.checkins.map((c) => (
           <Card key={c.id} onClick={() => setOpenC(openC === c.id ? null : c.id)}>
             <div className="flex justify-between"><b>{c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין', 'Check-in')} {shortDate(c.date)}</b><span className="text-xs text-mute">{c.status === 'sent' ? t('נשלח', 'sent') : t('טיוטה', 'draft')}</span></div>
-            {openC === c.id && <pre className="whitespace-pre-wrap text-xs text-silver mt-2 font-sans" dir="auto">{checkInText(c.fields, c.kind)}</pre>}
+            {openC === c.id && <pre className="whitespace-pre-wrap text-xs text-silver mt-2 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre>}
           </Card>)) : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
         {tab === 'plan' && (<>
           <Card title={t('מה נשלח למתאמן', 'Sent to this trainee')}>

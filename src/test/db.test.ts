@@ -3,7 +3,7 @@ import { db } from '../db/db'
 import { newProgram, newDay, newExercise, startWorkout, logSet, previousSets, finishWorkout, getActiveSession, saveProgram, cloneProgram } from '../db/training'
 import { completeMeal, copyDay, addLog, uncompleteMeal } from '../db/nutrition'
 import { exportAll, importBackup, validateBackup } from '../lib/backup'
-import { prefillCheckIn, checkInText } from '../lib/checkin'
+import { prefillCheckIn, checkInText, missingFields } from '../lib/checkin'
 import { loadPeriod, summarize, scheduledDays } from '../lib/analytics'
 import { DEFAULT_SETTINGS } from '../db/settings'
 import { todayKey, addDays } from '../lib/dates'
@@ -70,12 +70,16 @@ describe('backup', () => {
 describe('check-in & analytics', () => {
   it('prefills from logged data with kg→lbs, empty when nothing logged', async () => {
     const d = todayKey()
-    const empty = await prefillCheckIn(d, DEFAULT_SETTINGS)
+    const empty = await prefillCheckIn(d, DEFAULT_SETTINGS, 'weekly', 'en')
     expect(empty.thisWeekLbs).toBe(''); expect(empty.training).toBe('')
     await db.weights.bulkAdd([{ id: 'a', date: addDays(d, -1), kg: 95, ts: 1 }, { id: 'b', date: addDays(d, -8), kg: 96, ts: 1 }])
     await db.recovery.put({ date: d, bpSys: 120, bpDia: 80, glucose: 88, stress: 4 })
-    const f = await prefillCheckIn(d, DEFAULT_SETTINGS)
+    const f = await prefillCheckIn(d, DEFAULT_SETTINGS, 'weekly', 'en')
     expect(f.thisWeekLbs).toBe('209.4'); expect(f.lastWeekLbs).toBe('211.6')
+    const he = await prefillCheckIn(d, DEFAULT_SETTINGS) // default: Hebrew + kg
+    expect(he.thisWeekLbs).toBe('95'); expect(he.lastWeekLbs).toBe('96')
+    expect(checkInText(he, 'weekly', 'he')).toContain('משקל השבוע (ק״ג, ממוצע): 95')
+    expect(missingFields(he)).toEqual(expect.arrayContaining(['training', 'sleep', 'energy', 'hunger', 'digestion']))
     expect(f.bp).toContain('120/80'); expect(f.stress).toBe('4')
     expect(checkInText(f)).toContain("This Week's Weight (lbs): 209.4")
   })

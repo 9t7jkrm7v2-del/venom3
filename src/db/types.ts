@@ -285,6 +285,8 @@ export interface CheckIn {
   status: 'draft' | 'sent'
   /** weekly (default) or a short daily check-in in the same format */
   kind?: 'weekly' | 'daily'
+  /** he = Hebrew + kg; en = original English/lbs (older check-ins have none = en) */
+  format?: 'he' | 'en'
   createdAt: number
   updatedAt: number
 }
@@ -353,6 +355,8 @@ export interface Settings {
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */
   role?: 'coach' | 'trainee'
   /** cloud account (Supabase) — set after sign-in */
+  /** check-in language/units: he = Hebrew + kg (default), en = English + lbs */
+  checkinFormat?: 'he' | 'en'
   /** names of the four photo stations (keys are photo categories, so history stays) */
   photoStations?: Partial<Record<'front' | 'side' | 'back' | 'classic', string>>
   /** paid access period, as last confirmed by the server (trainees only) */
