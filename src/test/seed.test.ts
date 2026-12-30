@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { db } from '../db/db'
 import { seedLibraries } from '../lib/seed'
 import { libToPlan } from '../features/training/ExerciseLibrary'
+import { activeProgram, newProgram, saveProgram } from '../db/training'
+import { setRoleFromServer } from '../db/role'
 
 describe('built-in libraries', () => {
   beforeEach(async () => { await db.delete(); await db.open() })
@@ -18,7 +20,7 @@ describe('built-in libraries', () => {
     expect(chicken).toMatchObject({ name: 'חזה עוף', nameEn: 'Chicken breast', basis: 'per100', kcal: 120, protein: 22.5, kosher: 'meat', cookState: 'raw' })
     expect((await db.foods.get('seed-food_099'))?.kosher).toBe('verify')
     await db.foods.delete('seed-food_001')
-    expect(await seedLibraries()).toEqual({ foods: 0, exercises: 0 })
+    expect(await seedLibraries()).toEqual({ foods: 0, exercises: 0, programs: 0 })
     expect((await db.exercises.toArray()).find((x) => x.name === 'JM Press')?.nameHe).toBe('לחיצת JM')
     expect(await db.foods.get('seed-food_001')).toBeUndefined()
   })
@@ -57,5 +59,25 @@ describe('swaps', () => {
   it('rescales an item proportionally', () => {
     const r = rescaleItem(rice, { grams: 100 })
     expect(r.kcal).toBe(130); expect(r.carbs).toBe(28.2)
+  })
+  it('program template is added once on a coach device, never replaces the active plan', async () => {
+    await setRoleFromServer('coach')
+    await db.programs.clear(); await db.settings.clear()
+    const mine = newProgram('My plan'); await saveProgram(mine)
+    const r = await seedLibraries()
+    expect(r.programs).toBe(1)
+    const tpl = await db.programs.get('tpl-chest-arms-6day')
+    expect(tpl?.days.map((d) => d.exercises.length)).toEqual([7, 8, 6, 6, 6, 6])
+    expect((await activeProgram())?.id).toBe(mine.id)
+    await db.programs.delete('tpl-chest-arms-6day')
+    expect((await seedLibraries()).programs).toBe(0)
+    expect(await db.programs.get('tpl-chest-arms-6day')).toBeUndefined()
+  })
+  it('a trainee device gets no templates', async () => {
+    await db.programs.clear(); await db.settings.clear()
+    await setRoleFromServer('trainee')
+    expect((await seedLibraries()).programs).toBe(0)
+    expect(await db.programs.count()).toBe(0)
+    await setRoleFromServer('coach')
   })
 })

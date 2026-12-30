@@ -345,7 +345,7 @@ export interface Settings {
   bgPhotoId?: string
   bgStrength: number // 0-100 visibility of the photo
   /** built-in libraries already seeded (version per library) */
-  seeds?: { foods?: number; exercises?: number }
+  seeds?: { foods?: number; exercises?: number; programs?: number }
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */
   role?: 'coach' | 'trainee'
   /** cloud account (Supabase) — set after sign-in */
