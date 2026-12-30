@@ -1,5 +1,6 @@
 // Simple line icons (stroke = currentColor). Swappable in one place.
 const P: Record<string, string> = {
+  home: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
   training: 'M2 10h3v4H2zM19 10h3v4h-3zM5 8h3v8H5zM16 8h3v8h-3zM8 11h8v2H8z',
   nutrition: 'M12 3c3.5 3.6 6 6.7 6 10.2A6 6 0 0 1 6 13.2C6 9.7 8.5 6.6 12 3z',
   supplements: 'M8.5 3.5a5 5 0 0 1 7 7l-5 5a5 5 0 0 1-7-7zM6 11l7 7',

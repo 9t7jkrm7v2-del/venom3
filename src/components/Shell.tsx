@@ -12,6 +12,7 @@ import { Sheet, cx } from './ui'
 import logo from '../assets/logo.svg'
 
 export const DOCK = [
+  { to: '/', icon: 'home', he: 'בית', en: 'Home' },
   { to: '/train', icon: 'training', he: 'אימונים', en: 'Training' },
   { to: '/fuel', icon: 'nutrition', he: 'תזונה', en: 'Nutrition' },
   { to: '/supplements', icon: 'supplements', he: 'תוספים', en: 'Supplements' },
@@ -72,11 +73,11 @@ export function Dock() {
   if (loc.pathname.startsWith('/train/live')) return null
   return (
     <nav className="no-print fixed bottom-0 inset-x-0 z-40 bg-void/85 backdrop-blur-xl border-t border-line pb-[env(safe-area-inset-bottom)]">
-      <div className="max-w-3xl mx-auto grid grid-cols-5">
+      <div className="max-w-3xl mx-auto grid grid-cols-6">
         {DOCK.map((n) => (
-          <NavLink key={n.to} to={n.to} className={({ isActive }) => cx('flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10px] font-semibold transition', isActive ? 'text-neon' : 'text-mute')}>
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10px] font-semibold transition', isActive ? 'text-neon' : 'text-mute')}>
             {({ isActive }) => (<>
-              <span className={cx('grid place-items-center h-8 w-14 rounded-full transition', isActive && 'bg-venom/20')}><Icon name={n.icon} className="size-6" /></span>
+              <span className={cx('grid place-items-center h-8 w-12 rounded-full transition', isActive && 'bg-venom/20')}><Icon name={n.icon} className="size-6" /></span>
               <span>{n[lang]}</span>
             </>)}
           </NavLink>

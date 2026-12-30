@@ -116,8 +116,11 @@ select.field { appearance: none; }
 }
 .gate-ver {
   font-size: clamp(3.4rem, 19vw, 7.5rem); line-height: .85; font-weight: 900; font-style: italic; color: #a855f7;
-  text-shadow: 0 0 12px #a855f7, 0 0 42px #a855f7aa, 0 0 90px #7c3aed88;
+  text-shadow: 0 0 10px #a855f7, 0 0 28px #a855f7aa, 0 0 56px #7c3aed77;
   animation: gateFlicker 5s infinite, gateIn 1s .25s cubic-bezier(.2,.9,.2,1) both;
+  /* iPhone draws an animated element on its own layer, cut to the element's box: the glow showed as a rectangle.
+     A transparent margin around the digits gives the glow room to fade out smoothly. */
+  padding: 64px; margin: -64px; position: relative; pointer-events: none;
 }
 .gate-marquee { overflow: hidden; border-block: 1px solid #a855f740; background: #a855f712; padding: .4rem 0; transform: rotate(-2deg); margin-inline: -1.5rem; }
 .gate-marquee > div { display: flex; width: max-content; animation: gateMarquee 18s linear infinite; }
