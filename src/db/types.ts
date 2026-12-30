@@ -346,6 +346,8 @@ export interface Settings {
   bgStrength: number // 0-100 visibility of the photo
   /** built-in libraries already seeded (version per library) */
   seeds?: { foods?: number; exercises?: number; programs?: number }
+  /** the plan the user picked as their own active plan (otherwise: most recently edited) */
+  activeProgramId?: ID
   /** coach (full editing) or trainee (coach content read-only). undefined = coach */
   role?: 'coach' | 'trainee'
   /** cloud account (Supabase) — set after sign-in */

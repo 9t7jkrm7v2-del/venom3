@@ -12,6 +12,7 @@ import type { PlanExercise } from '../../db/types'
 import { setVolume, sum } from '../../lib/calc'
 import { useIsTrainee } from '../../db/role'
 import { useExName } from '../../lib/exName'
+import { saveSettings } from '../../db/settings'
 
 export default function Train() {
   const xn = useExName()
@@ -110,6 +111,7 @@ export default function Train() {
                 {current?.id === p.id && <span className="text-[10px] px-2 py-1 rounded-full bg-venom/25 text-neon font-bold">ACTIVE</span>}
               </div>
               <div className="flex gap-2 mt-3" onClick={(e) => e.stopPropagation()}>
+                {current?.id !== p.id && <Button size="sm" onClick={async () => { await saveSettings({ activeProgramId: p.id }); toast(t('זו התוכנית הפעילה שלך עכשיו', 'This is your active plan now')) }}>{t('הפעל כתוכנית שלי', 'Make it my plan')}</Button>}
                 <Button size="sm" variant="outline" onClick={async () => { await saveProgram(cloneProgram(p, `${p.name} (copy)`)); toast(t('שוכפל', 'Duplicated')) }}>{t('שכפל', 'Duplicate')}</Button>
                 <Button size="sm" variant="outline" onClick={async () => { await saveProgram({ ...p, archived: true }); toast(t('הועבר לארכיון', 'Archived')) }}>{t('לארכיון', 'Archive')}</Button>
               </div>

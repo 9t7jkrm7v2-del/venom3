@@ -32,10 +32,10 @@ export async function saveProgram(p: Program) { await db.programs.put({ ...p, up
 
 /** The program in effect for a date: not archived, inside date range. Newest wins. */
 export async function activeProgram(date = todayKey()): Promise<Program | undefined> {
-  const all = await db.programs.toArray()
-  return all
-    .filter((p) => !p.archived && (!p.startDate || p.startDate <= date) && (!p.endDate || p.endDate >= date))
-    .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+  const [all, s] = await Promise.all([db.programs.toArray(), db.settings.get('app')])
+  const usable = all.filter((p) => !p.archived && (!p.startDate || p.startDate <= date) && (!p.endDate || p.endDate >= date))
+  // a plan the user chose explicitly wins; editing or importing another plan never takes its place
+  return usable.find((p) => p.id === s?.activeProgramId) ?? usable.sort((a, b) => b.updatedAt - a.updatedAt)[0]
 }
 export function rotationIndex(p: Program, date: string): number | undefined {
   const r = p.rotation
