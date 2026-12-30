@@ -4,6 +4,7 @@ import { seedLibraries } from '../lib/seed'
 import { libToPlan } from '../features/training/ExerciseLibrary'
 import { activeProgram, newProgram, saveProgram } from '../db/training'
 import { setRoleFromServer } from '../db/role'
+import { getSettings, saveSettings } from '../db/settings'
 
 describe('built-in libraries', () => {
   beforeEach(async () => { await db.delete(); await db.open() })
@@ -75,6 +76,17 @@ describe('swaps', () => {
     await db.programs.delete('tpl-chest-arms-6day')
     expect((await seedLibraries()).programs).toBe(0)
     expect(await db.programs.get('tpl-chest-arms-6day')).toBeUndefined()
+  })
+  it('a newer menu version replaces the old one in place; a deleted menu stays deleted', async () => {
+    await setRoleFromServer('coach')
+    await db.mealPlans.clear(); await db.settings.clear()
+    await seedLibraries()
+    await db.mealPlans.update('tpl-menu-training-2850', { name: 'old' })
+    await db.mealPlans.delete('tpl-menu-rest-2440')
+    const s = await getSettings(); await saveSettings({ seeds: { ...s.seeds, menus: 1 } })
+    expect((await seedLibraries()).menus).toBe(1)
+    expect((await db.mealPlans.get('tpl-menu-training-2850'))?.kcal).toBe(3570)
+    expect(await db.mealPlans.get('tpl-menu-rest-2440')).toBeUndefined()
   })
   it('a trainee device gets no templates', async () => {
     await db.programs.clear(); await db.mealPlans.clear(); await db.settings.clear()

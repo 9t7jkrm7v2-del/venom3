@@ -13,7 +13,7 @@ import { currentRole } from '../db/role'
 export const FOOD_SEED_VERSION = 2
 export const EXERCISE_SEED_VERSION = 2
 export const PROGRAM_SEED_VERSION = 2
-export const MENU_SEED_VERSION = 1
+export const MENU_SEED_VERSION = 2
 
 type SeedFood = { id: string; name_he: string; name_en: string; category: string; state: string; basis_g: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number; kosher_type: string; verification_status?: string }
 type SeedEx = {
@@ -92,8 +92,11 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
   if ((seeds.menus ?? 0) < MENU_SEED_VERSION && currentRole() === 'coach') {
     const from = seeds.menus ?? 0
     const have = new Set((await db.mealPlans.toArray()).map((m) => m.id))
-    const add = (menusSeed.items as unknown as (MealPlan & { since: number })[]).filter((m) => m.since > from && !have.has(m.id)).map(({ since: _s, ...m }) => structuredClone(m))
-    await db.mealPlans.bulkAdd(add); menus = add.length
+    // New version of a built-in menu: replace it in place (same id keeps day assignments).
+    // A menu the coach deleted is not brought back.
+    const fresh = (menusSeed.items as unknown as (MealPlan & { since: number })[]).filter((m) => m.since > from).map(({ since: _s, ...m }) => structuredClone(m))
+    const put = fresh.filter((m) => have.has(m.id) || from === 0)
+    await db.mealPlans.bulkPut(put); menus = put.length
     seeds.menus = MENU_SEED_VERSION
   }
   if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises || seeds.programs !== s.seeds?.programs || seeds.menus !== s.seeds?.menus) await saveSettings({ seeds })
