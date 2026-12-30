@@ -3,19 +3,32 @@
 // finds who should get it, and sends a short notice with NO personal content (no message text, no names).
 // Nothing is sent on Shabbat (Jerusalem sunset times) or inside the receiver's own Shabbat setting.
 import webpush from 'npm:web-push@3.6.7'
+import { createECDH, hkdfSync } from 'node:crypto'
+import { Buffer } from 'node:buffer'
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { shabbatNow, type ShabbatCfg } from '../_shared/shabbat.ts'
+import { shabbatNow, type ShabbatCfg } from './shabbat.ts'
 
 const ORIGINS = ['https://9t7jkrm7v2-del.github.io', 'capacitor://localhost', 'http://localhost:4179', 'http://localhost:5173']
 const cors = (o: string | null) => ({
   'Access-Control-Allow-Origin': o && ORIGINS.includes(o) ? o : ORIGINS[0],
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Vary': 'Origin',
 })
 const FRESH_MS = 10 * 60 * 1000
 
-webpush.setVapidDetails('mailto:Liavbabon@gmail.com', Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!)
+// The push signing key is derived on the server from the project's own secret key, so it is never written in code,
+// never stored, and never passes through anyone's hands. The app fetches only the public half (GET).
+const SECRET = Deno.env.get('VAPID_PRIVATE_KEY') ? '' : Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+function vapidKeys() {
+  if (Deno.env.get('VAPID_PRIVATE_KEY')) return { publicKey: Deno.env.get('VAPID_PUBLIC_KEY')!, privateKey: Deno.env.get('VAPID_PRIVATE_KEY')! }
+  for (let i = 0; ; i++) {
+    const priv = Buffer.from(hkdfSync('sha256', SECRET, 'venom3', 'vapid-p256-' + i, 32))
+    try { const e = createECDH('prime256v1'); e.setPrivateKey(priv); return { publicKey: e.getPublicKey().toString('base64url'), privateKey: priv.toString('base64url') } } catch { /* out of range: next */ }
+  }
+}
+const VAPID = vapidKeys()
+webpush.setVapidDetails('mailto:Liavbabon@gmail.com', VAPID.publicKey, VAPID.privateKey)
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 
 type Job = { to: string; pref: 'messages' | 'replies' | 'checkins'; key: string; title: string; url: string }
@@ -47,6 +60,7 @@ Deno.serve(async (req) => {
   const h = cors(req.headers.get('Origin'))
   if (req.method === 'OPTIONS') return new Response('ok', { headers: h })
   const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...h, 'Content-Type': 'application/json' } })
+  if (req.method === 'GET') return json({ publicKey: VAPID.publicKey })
   try {
     const jwt = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
     const { data: { user } } = await admin.auth.getUser(jwt)

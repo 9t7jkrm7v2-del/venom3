@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sunsetUTC, shabbatNow } from '../../supabase/functions/_shared/shabbat'
+import { sunsetUTC, shabbatNow } from '../../supabase/functions/notify/shabbat'
 
 const il = (iso: string) => new Date(iso) // ISO with +02:00 / +03:00 offsets
 describe('server Shabbat window (Jerusalem)', () => {
