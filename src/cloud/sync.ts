@@ -5,6 +5,7 @@ import { withBypass, setRoleFromServer } from '../db/role'
 import type { Settings } from '../db/types'
 import { syncLibrary } from './library'
 import { cloud } from './client'
+import { notify } from './push'
 
 /** What a trainee logs (pushed up, read by the coach). Body photos are deliberately not here. */
 export const TRAINEE_TABLES = ['sessions', 'sets', 'foodLogs', 'days', 'weights', 'measurements', 'cardio', 'recovery', 'checkins'] as const
@@ -92,6 +93,8 @@ export async function pushOutbox(sb: SupabaseClient, userId: string, opts: { coa
       if (error) throw new Error(error.message)
       drop(keep.map(([id]) => id))
       n += keep.length
+      // a check-in just sent: let the coach know (the server checks it and sends once)
+      if (tbl === 'checkins' && !opts.coach) for (const [id, row] of keep) if ((row as { status?: string } | undefined)?.status === 'sent') notify(sb, { kind: 'checkin', id })
     }
   }
   localStorage.setItem(OUTBOX, JSON.stringify(outbox))
@@ -194,6 +197,8 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     let pulled = mayPush ? await pullOwnRecords(sb, user.id) : 0
     if (info.coachId) {
       pulled += await pullReplies(sb, user.id).catch(() => 0)
+      const unread = await unreadMessages(sb, user.id).catch(() => null)
+      if (unread && (await getSettings()).unreadMsgs !== (unread[user.id] ?? 0)) await saveSettings({ unreadMsgs: unread[user.id] ?? 0 })
       const r = await pullCoachContent(sb, user.id, info.lastPull)
       pulled += r.n
       if (r.last) await saveSettings({ cloud: { ...info, lastPull: r.last, lastPush: Date.now() } })
@@ -332,6 +337,7 @@ export async function checkinReplies(sb: SupabaseClient, traineeIds: string[]): 
 export async function saveReply(sb: SupabaseClient, coachId: string, traineeId: string, checkinId: string, body: string) {
   const { error } = await sb.from('checkin_replies').upsert({ coach_id: coachId, trainee_id: traineeId, checkin_id: checkinId, body: body.trim() })
   if (error) throw new Error(error.message.includes('checkin_replies') ? 'השרת עוד לא עודכן לתגובות' : error.message)
+  notify(sb, { kind: 'reply', trainee_id: traineeId, checkin_id: checkinId })
 }
 /** trainee: copy the coach's replies onto my check-ins (shown as "Coach replied"). */
 export async function pullReplies(sb: SupabaseClient, userId: string): Promise<number> {
@@ -358,4 +364,30 @@ export async function markReplyRead(checkinId: string) {
   applying++
   try { await db.checkins.put({ ...c, coachReplyNew: undefined }) } finally { applying-- }
   try { const sb = await cloud(); await sb.rpc('mark_replies_read') } catch { /* offline: next open tries again */ }
+}
+
+// ── messages between coach and trainee (server: 0011) ──
+export type Message = { id: string; trainee_id: string; sender_id: string; body: string; created_at: string; read_at: string | null }
+/** one conversation, oldest first. null when the server does not have messages yet. */
+export async function fetchMessages(sb: SupabaseClient, traineeId: string): Promise<Message[] | null> {
+  const { data, error } = await sb.from('messages').select('id,trainee_id,sender_id,body,created_at,read_at').eq('trainee_id', traineeId).order('created_at', { ascending: true }).limit(500)
+  if (error) return null
+  return data as Message[]
+}
+export async function sendMessage(sb: SupabaseClient, traineeId: string, senderId: string, body: string): Promise<Message> {
+  const { data, error } = await sb.from('messages').insert({ trainee_id: traineeId, sender_id: senderId, body: body.trim() }).select('id,trainee_id,sender_id,body,created_at,read_at').single()
+  if (error) throw new Error(error.code === '42501' ? 'אין הרשאה לשלוח (תקופת הליווי נעולה או שאין מאמן)' : error.message.includes('messages') ? 'השרת עוד לא עודכן להודעות' : error.message)
+  notify(sb, { kind: 'message', id: (data as Message).id })
+  return data as Message
+}
+export async function markMessagesRead(sb: SupabaseClient, traineeId: string) {
+  await sb.rpc('mark_messages_read', { p_trainee: traineeId }).then(() => {}, () => {})
+}
+/** unread messages from the other side, per conversation. null when the server does not have messages yet. */
+export async function unreadMessages(sb: SupabaseClient, me: string): Promise<Record<string, number> | null> {
+  const { data, error } = await sb.from('messages').select('trainee_id').is('read_at', null).neq('sender_id', me).limit(1000)
+  if (error) return null
+  const out: Record<string, number> = {}
+  for (const r of data as { trainee_id: string }[]) out[r.trainee_id] = (out[r.trainee_id] ?? 0) + 1
+  return out
 }

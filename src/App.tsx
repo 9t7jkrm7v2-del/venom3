@@ -46,6 +46,7 @@ const Tools = lazy(() => import('./features/more/More'))
 const Analytics = lazy(() => import('./features/evolve/Analytics'))
 const CoachPage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.CoachPage })))
 const Legal = lazy(() => import('./features/legal/Legal'))
+const MessagesPage = lazy(() => import('./cloud/Chat'))
 const JoinPage = lazy(() => import('./cloud/JoinPage'))
 const TraineePage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.TraineePage })))
 
@@ -115,6 +116,7 @@ export default function App() {
                 <Route path="/more/cardio" element={<CardioPage />} />
                 <Route path="/more/supplements" element={<Navigate to="/supplements" replace />} />
                 <Route path="/more/checkin" element={<CheckInPage />} />
+                <Route path="/messages" element={<MessagesPage />} />
                 <Route path="/more/pro" element={<RoadToPro />} />
                 <Route path="/more/calendar" element={<Navigate to="/schedule" replace />} />
                 <Route path="/more/import" element={<CoachOnly to="/profile"><ImportPage /></CoachOnly>} />

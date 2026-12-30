@@ -35,6 +35,7 @@ const P: Record<string, string> = {
   close: 'M6 6l12 12M18 6L6 18',
   scale: 'M5 4h14l2 16H3zM12 9l2-2',
   user: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  chat: 'M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5',
 }
 export function Icon({ name, className = 'size-6', stroke = 1.8 }: { name: keyof typeof P | string; className?: string; stroke?: number }) {
   return (
