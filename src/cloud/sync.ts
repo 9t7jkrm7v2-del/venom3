@@ -3,6 +3,7 @@ import { db } from '../db/db'
 import { getSettings, saveSettings } from '../db/settings'
 import { withBypass, setRoleFromServer } from '../db/role'
 import type { Settings } from '../db/types'
+import { syncLibrary } from './library'
 
 /** What a trainee logs (pushed up, read by the coach). Body photos are deliberately not here. */
 export const TRAINEE_TABLES = ['sessions', 'sets', 'foodLogs', 'days', 'weights', 'measurements', 'cardio', 'recovery', 'checkins'] as const
@@ -116,6 +117,13 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
     } else if ((await getSettings()).access) await saveSettings({ access: undefined })
     // Only a trainee linked to a coach shares logs by default. Anyone else (the coach, or a trainee not yet linked)
     // uploads their own data only after turning on "backup my data" (Settings.cloudBackupSelf).
+    // Coach: my own plans and menus live in my private server library and follow me between devices.
+    if (info.role === 'coach') {
+      try {
+        const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
+        if (aal?.currentLevel === 'aal2') await syncLibrary(sb, user.id)
+      } catch (e) { console.warn('library', e) }
+    }
     const mayPush = !!info.coachId || (await getSettings()).cloudBackupSelf === true
     const pushed = mayPush ? await pushOutbox(sb, user.id) : 0
     let pulled = 0
