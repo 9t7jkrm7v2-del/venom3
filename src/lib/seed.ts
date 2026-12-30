@@ -52,6 +52,33 @@ export function tzToFood(r: TzRow, now = Date.now()): Food {
   }
 }
 
+export const FOOD_FIX_VERSION = 1
+/** kosher corrections for built-in foods already on devices (eggs and coconut are parve) */
+const KOSHER_FIX: Record<string, KosherType> = { 'tz-31108010': 'parve', 'tz-31109010': 'parve', 'tz-42106000': 'parve' }
+const RENAME_FIX: Record<string, string> = { 'tz-23200219': 'בשר עגל, אווזית טרי, אדום' }
+/** same food twice? compare names without punctuation and without a repeated word */
+export function foodKey(name: string): string {
+  const w = name.replace(/[.,()\-–״"']/g, ' ').trim().split(/\s+/)
+  return w.filter((x, i) => x !== w[i - 1]).join(' ')
+}
+/** One-time clean-up of the built-in food library on this device. Never touches foods the user added. */
+export async function fixFoodLibrary(): Promise<number> {
+  const all = await db.foods.toArray()
+  let n = 0
+  for (const f of all) {
+    if (!f.seedId) continue
+    const k = KOSHER_FIX[f.seedId], nm = RENAME_FIX[f.seedId]
+    if ((k && f.kosher !== k) || (nm && f.name !== nm)) { await db.foods.update(f.id, { ...(k ? { kosher: k } : {}), ...(nm ? { name: nm } : {}) }); n++ }
+  }
+  // duplicates among built-in foods: keep the first (older ids are the ones menus point to)
+  const seen = new Map<string, string>()
+  for (const f of all.filter((x) => x.seedId).sort((a, b) => (a.seedId!.startsWith('tz-') ? 1 : 0) - (b.seedId!.startsWith('tz-') ? 1 : 0))) {
+    const key = foodKey(RENAME_FIX[f.seedId!] ?? f.name)
+    if (seen.has(key)) { await db.foods.delete(f.id); n++ } else seen.set(key, f.id)
+  }
+  return n
+}
+
 export async function seedLibraries(): Promise<{ foods: number; exercises: number }> {
   const s = await getSettings()
   const seeds = { ...s.seeds }
@@ -65,6 +92,7 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
     await db.foods.bulkAdd(add); foods = add.length
     seeds.foods = FOOD_SEED_VERSION
   }
+  if ((seeds.foodFix ?? 0) < FOOD_FIX_VERSION) { foods += await fixFoodLibrary(); seeds.foodFix = FOOD_FIX_VERSION }
   if ((seeds.exercises ?? 0) < EXERCISE_SEED_VERSION) {
     const existing = await db.exercises.toArray()
     const ids = new Set(existing.map((e) => e.seedId).filter(Boolean)), names = new Set(existing.map((e) => e.name.toLowerCase()))
@@ -73,6 +101,6 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
     await db.exercises.bulkAdd(add); exercises = add.length
     seeds.exercises = EXERCISE_SEED_VERSION
   }
-  if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises) await saveSettings({ seeds })
+  if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises || seeds.foodFix !== s.seeds?.foodFix) await saveSettings({ seeds })
   return { foods, exercises }
 }

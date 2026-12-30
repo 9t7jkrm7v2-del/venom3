@@ -22,11 +22,15 @@ export function FoodPicker({ onPick, warnDairy }: { onPick: (items: FoodItem[]) 
   const foods = useLiveQuery(() => db.foods.toArray(), []) ?? []
   const recipes = useLiveQuery(() => db.recipes.toArray(), []) ?? []
   const meals = useLiveQuery(() => db.savedMeals.toArray(), []) ?? []
+  const [cat, setCat] = useState('')
+  const [kos, setKos] = useState('')
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return foods.filter((f) => !f.excluded && (!s || f.name.toLowerCase().includes(s) || f.nameEn?.toLowerCase().includes(s) || f.brand?.toLowerCase().includes(s) || f.barcode === s))
-      .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || a.name.localeCompare(b.name)).slice(0, 80)
-  }, [foods, q])
+    // ranking: name starts with the search → a word starts with it → contains it; favorites first, shorter names first
+    const rank = (f: Food) => { const n = f.name.toLowerCase(); return !s ? 0 : n.startsWith(s) ? 0 : n.split(/[\s,]+/).some((w) => w.startsWith(s)) ? 1 : 2 }
+    return foods.filter((f) => !f.excluded && (!cat || f.category === cat) && (!kos || f.kosher === kos) && (!s || f.name.toLowerCase().includes(s) || f.nameEn?.toLowerCase().includes(s) || f.brand?.toLowerCase().includes(s) || f.barcode === s))
+      .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || rank(a) - rank(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 80)
+  }, [foods, q, cat, kos])
 
   if (sel) {
     const amount = sel.basis === 'perServing' && servings !== undefined ? { servings } : grams !== undefined ? { grams } : { servings }
@@ -64,6 +68,11 @@ export function FoodPicker({ onPick, warnDairy }: { onPick: (items: FoodItem[]) 
       {tab === 'foods' && (<>
         <div className="flex gap-2"><TextInput value={q} onChange={setQ} placeholder={t('חיפוש לפי שם / מותג / ברקוד', 'Search name / brand / barcode')} autoFocus />
           <BarcodeScan onCode={(c) => setQ(c)} /></div>
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {([['', t('הכול', 'All')], ['protein', t('חלבון', 'Protein')], ['carbohydrate', t('פחמימה', 'Carbs')], ['fat', t('שומן', 'Fat')], ['mixed', t('מעורב', 'Mixed')]] as const).map(([k, l]) => <Chip key={'c' + k} active={cat === k} onClick={() => setCat(k)}>{l}</Chip>)}
+          <span className="w-px bg-line shrink-0" />
+          {(['meat', 'dairy', 'parve'] as const).map((k) => <Chip key={k} active={kos === k} onClick={() => setKos(kos === k ? '' : k)}>{KOSHER_LABEL[k].icon} {KOSHER_LABEL[k][lang]}</Chip>)}
+        </div>
         {!foods.length && <p className="text-sm text-mute">{t('המאגר האישי ריק. הוסף מזונות לפי התווית (+ מזון חדש). הכול נשמר במכשיר ועובד גם בלי אינטרנט.', 'Your food DB is empty. Add foods from labels. Works offline.')}</p>}
         <div className="max-h-[45dvh] overflow-y-auto divide-y divide-line">
           {list.map((f) => (

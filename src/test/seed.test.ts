@@ -68,3 +68,24 @@ describe('swaps', () => {
   })
 
 })
+
+describe('food library clean-up', () => {
+  it('fixes kosher of egg whites and coconut, drops built-in duplicates, keeps user foods', async () => {
+    const { fixFoodLibrary, foodKey } = await import('../lib/seed')
+    expect(foodKey('ביצה שלמה שלמה')).toBe('ביצה שלמה')
+    expect(foodKey('ביצה, שלמה')).toBe('ביצה שלמה')
+    await db.foods.clear()
+    const base = { basis: 'per100', cookState: 'na', createdAt: 1 } as const
+    await db.foods.bulkAdd([
+      { ...base, id: 'tz-31108010', seedId: 'tz-31108010', name: 'ביצה חלבון לא מבושל', kosher: 'dairy' },
+      { ...base, id: 'seed-food_002', seedId: 'food_002', name: 'ביצה שלמה', kosher: 'parve' },
+      { ...base, id: 'tz-x', seedId: 'tz-x', name: 'ביצה שלמה שלמה', kosher: 'parve' },
+      { ...base, id: 'mine', name: 'ביצה שלמה', kosher: 'parve' },
+    ])
+    await fixFoodLibrary()
+    expect((await db.foods.get('tz-31108010'))?.kosher).toBe('parve')
+    expect(await db.foods.get('tz-x')).toBeUndefined()
+    expect(await db.foods.get('seed-food_002')).toBeDefined()
+    expect(await db.foods.get('mine')).toBeDefined()
+  })
+})

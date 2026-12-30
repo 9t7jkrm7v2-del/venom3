@@ -10,17 +10,22 @@ import { KOSHER_LABEL } from './foodUtils'
 export function FoodsTab() {
   const { t, lang } = useT()
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<'all' | 'fav' | 'excluded' | 'meat' | 'dairy' | 'parve' | 'protein' | 'carbohydrate' | 'fat' | 'mixed'>('all')
+  const [filter, setFilter] = useState<'all' | 'fav' | 'excluded' | 'protein' | 'carbohydrate' | 'fat' | 'mixed'>('all')
+  const [kosher, setKosher] = useState<'all' | 'meat' | 'dairy' | 'parve'>('all')
   const [edit, setEdit] = useState<Food | null>(null)
   const foods = useLiveQuery(() => db.foods.orderBy('name').toArray(), []) ?? []
   const ql = q.trim().toLowerCase()
   const list = foods.filter((f) => (!ql || f.name.toLowerCase().includes(ql) || f.nameEn?.toLowerCase().includes(ql) || f.barcode === q) &&
-    (filter === 'all' ? !f.excluded : filter === 'fav' ? f.favorite : filter === 'excluded' ? f.excluded : (f.kosher === filter || f.category === filter) && !f.excluded))
+    (filter === 'all' ? !f.excluded : filter === 'fav' ? f.favorite : filter === 'excluded' ? f.excluded : f.category === filter && !f.excluded) &&
+    (kosher === 'all' || f.kosher === kosher))
   return (<>
     <div className="flex gap-2"><TextInput value={q} onChange={setQ} placeholder={t('חיפוש מזון', 'Search foods')} /><Button onClick={() => setEdit(emptyFood())}>+</Button></div>
     <div className="text-xs text-mute">{list.length} {t('מזונות', 'foods')} · {t('ערכים ל-100 ג׳ אלא אם צוין אחרת', 'per 100 g unless noted')}</div>
     <div className="flex gap-2 overflow-x-auto">
-      {([['all', t('הכול', 'All')], ['fav', '⭐'], ['meat', KOSHER_LABEL.meat[lang]], ['dairy', KOSHER_LABEL.dairy[lang]], ['parve', KOSHER_LABEL.parve[lang]], ['protein', t('חלבונים', 'Protein')], ['carbohydrate', t('פחמימות', 'Carbs')], ['fat', t('שומנים', 'Fats')], ['mixed', t('מעורב', 'Mixed')], ['excluded', t('לא אוכל', 'Excluded')]] as const).map(([k, l]) => <Chip key={k} active={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}
+      {([['all', t('הכול', 'All')], ['fav', '⭐'], ['protein', t('חלבונים', 'Protein')], ['carbohydrate', t('פחמימות', 'Carbs')], ['fat', t('שומנים', 'Fats')], ['mixed', t('מעורב', 'Mixed')], ['excluded', t('לא אוכל', 'Excluded')]] as const).map(([k, l]) => <Chip key={k} active={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}
+    </div>
+    <div className="flex gap-2 overflow-x-auto items-center"><span className="text-xs text-mute shrink-0">{t('כשרות:', 'Kosher:')}</span>
+      {([['all', t('הכול', 'All')], ['meat', `${KOSHER_LABEL.meat.icon} ${KOSHER_LABEL.meat[lang]}`], ['dairy', `${KOSHER_LABEL.dairy.icon} ${KOSHER_LABEL.dairy[lang]}`], ['parve', `${KOSHER_LABEL.parve.icon} ${KOSHER_LABEL.parve[lang]}`]] as const).map(([k, l]) => <Chip key={k} active={kosher === k} onClick={() => setKosher(k)}>{l}</Chip>)}
     </div>
     {!list.length ? <Empty>{t('לא נמצאו מזונות. אפשר להוסיף לפי תווית המזון.', 'No foods found.')}</Empty> : (
       <Card className="!p-2">{list.map((f) => (
