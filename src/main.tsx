@@ -6,6 +6,9 @@ import { requestPersistence } from './db/db'
 import { seedLibraries } from './lib/seed'
 import { installRoleGuards, loadRole } from './db/role'
 import { installSyncHooks } from './cloud/sync'
+import { captureAuthHash } from './cloud/authHash'
+
+captureAuthHash()
 
 void requestPersistence()
 installRoleGuards()

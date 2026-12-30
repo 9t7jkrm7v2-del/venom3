@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useTools } from '../more/tools'
 import { AccountCard } from '../../cloud/AccountCard'
 import { useRef, useState } from 'react'
@@ -109,6 +110,10 @@ export default function Profile() {
         ))}
       </section>
 
+      <div className="flex justify-center gap-6 text-xs text-mute py-2">
+        <Link to="/legal/terms" className="min-h-[44px] grid place-items-center">{t('תנאי שימוש', 'Terms')}</Link>
+        <Link to="/legal/privacy" className="min-h-[44px] grid place-items-center">{t('מדיניות פרטיות', 'Privacy')}</Link>
+      </div>
       <Sheet open={edit} onClose={() => setEdit(false)} title={t('עריכת פרופיל', 'Edit profile')}>
         <div className="space-y-3">
           <Field label={t('שם', 'Name')}><TextInput value={draft.p.name} onChange={(v) => setDraft({ ...draft, p: { ...draft.p, name: v || undefined } })} /></Field>
