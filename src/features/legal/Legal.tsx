@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { PageHeader, Card, Button } from '../../components/ui'
-import { TERMS, PRIVACY, TERMS_VERSION, type LegalSection } from './legal'
+import { TERMS, PRIVACY, TERMS_VERSION, type LegalSection } from './legalText'
 
 export function LegalText({ which }: { which: 'terms' | 'privacy' }) {
   const list: LegalSection[] = which === 'terms' ? TERMS : PRIVACY

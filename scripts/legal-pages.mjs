@@ -1,7 +1,7 @@
-// Public web pages for the App Store listing, made from the same text the app shows (src/features/legal/legal.ts).
+// Public web pages for the App Store listing, made from the same text the app shows (src/features/legal/legalText.ts).
 // The contact address comes from the same file.
 import { writeFileSync } from 'node:fs'
-import { TERMS, PRIVACY, TERMS_VERSION, SUPPORT_EMAIL } from '../src/features/legal/legal.ts'
+import { TERMS, PRIVACY, TERMS_VERSION, SUPPORT_EMAIL } from '../src/features/legal/legalText.ts'
 
 const out = process.argv[2] ?? 'dist'
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])

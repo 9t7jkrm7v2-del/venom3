@@ -13,7 +13,7 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, macos-26-intel, xcode-27] } # xcode-27 machines are often unavailable; macos-26 is the fallback
+      matrix: { os: [macos-26-intel] } # add xcode-27 / macos-26 back when GitHub has Apple silicon machines again
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -37,7 +37,7 @@ jobs:
   rest-alert:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, macos-26-intel] }
+      matrix: { os: [macos-26-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
