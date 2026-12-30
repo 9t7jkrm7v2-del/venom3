@@ -146,7 +146,7 @@ function FoodLogTab() {
             {rows.length > 0 && <div className="grid grid-cols-[1fr_3.6rem_3.6rem] gap-2 text-[10px] text-mute pb-1"><span /><span className="text-center">{t('מתוכנן', 'Plan')}</span><span className="text-center">{t('בפועל', 'Actual')}</span></div>}
             {rows.map(({ pi, l }) => (
               <button key={pi.id} disabled={!l} onClick={() => l && setEditLog(l)} className="w-full grid grid-cols-[1fr_3.6rem_3.6rem] gap-2 items-center text-sm py-2 border-t border-line text-start">
-                <span className="truncate" dir="auto">{pi.kosher && pi.kosher !== 'parve' && KOSHER_LABEL[pi.kosher].icon} {pi.name}</span>
+                <span className="min-w-0" dir="auto"><span className="block truncate">{pi.kosher && pi.kosher !== 'parve' && KOSHER_LABEL[pi.kosher].icon} {pi.name}</span>{cookTag(pi, lang === 'he') && <span className="block text-[10px] text-mute">{cookTag(pi, lang === 'he')}</span>}</span>
                 <span className="text-center num text-mute text-xs">{amt(pi)}</span>
                 <span className={cx('text-center num text-xs rounded-lg py-1', l ? 'bg-surface-2 text-white' : 'text-mute')}>{l ? amt(l.item) : '—'}</span>
               </button>
@@ -189,6 +189,8 @@ function FoodLogTab() {
           ))}
         </div>
       </div>
+      <TargetPlanEaten target={target} planned={menu ? planTotals(menu) : undefined} eaten={eaten}
+        targetFrom={menu && isNum(menu.kcal) ? t('היעד נקבע בתפריט. "בתפריט" = סך המזונות בארוחות. "נאכל" = מה שסימנת בפועל.', 'Target set in the menu. Menu = sum of the meals. Eaten = what you logged.') : t('היעד מהמטרות שבפרופיל. "נאכל" = מה שסימנת בפועל.', 'Target from your profile goals. Eaten = what you logged.')} />
       <div className="flex justify-between items-center mt-3 text-xs text-mute">
         <span>{menu ? menu.name : t('ללא תפריט — יעדים כלליים', 'No menu — general goals')}</span>
         {planMeals.length > 0 && <span className="num">{doneCount}/{planMeals.length} {t('ארוחות', 'meals')}</span>}
@@ -258,6 +260,8 @@ function EditLogItem({ log, onDone }: { log: FoodLog; onDone: () => void }) {
   const [g, setG] = useState<number | undefined>(log.item.grams)
   const [time, setTime] = useState(log.time ?? '')
   const [swapOpen, setSwapOpen] = useState(false)
+  const { lang } = useT()
+  const food = useLiveQuery(() => (log.item.foodId ? db.foods.get(log.item.foodId) : undefined), [log.item.foodId])
   const base = log.item
   if (swapOpen) return <SwapPanel item={log.item} onReplace={async (n) => { await db.foodLogs.update(log.id, { item: n }); toast(`⇄ ${n.name}`); onDone() }} />
   const factor = isNum(base.grams) && base.grams > 0 && isNum(g) ? g / base.grams : 1
@@ -269,6 +273,7 @@ function EditLogItem({ log, onDone }: { log: FoodLog; onDone: () => void }) {
         <label className="text-xs text-mute">{t('שעה', 'Time')}<input type="time" className="field" value={time} onChange={(e) => setTime(e.target.value)} /></label>
       </div>
       <div className="text-sm num ltr text-center bg-surface-2 rounded-xl p-2">{fmt(sc(base.kcal))} kcal · P {fmt(sc(base.protein), 1)} · C {fmt(sc(base.carbs), 1)} · F {fmt(sc(base.fat), 1)}</div>
+      <div className="text-[11px] text-mute text-center">{[cookTag(base, lang === 'he') && `${t('משקל', 'Weight')}: ${cookTag(base, lang === 'he')}`, sourceText(food, lang === 'he')].filter(Boolean).join(' · ')}</div>
       <Button className="w-full" onClick={async () => { await db.foodLogs.update(log.id, { time: time || undefined, item: { ...base, grams: g, kcal: sc(base.kcal), protein: sc(base.protein), carbs: sc(base.carbs), fat: sc(base.fat), fiber: sc(base.fiber), sodium: sc(base.sodium) } }); onDone() }}>{t('עדכן', 'Update')}</Button>
       <Button variant="soft" className="w-full" onClick={() => setSwapOpen(true)}>⇄ {t('תחלופות — אכלתי משהו אחר', 'Swaps — ate something else')}</Button>
       <Button variant="danger" className="w-full" onClick={async () => { await db.foodLogs.delete(log.id); onDone() }}>{t('הסר מהיומן', 'Remove')}</Button>
@@ -315,3 +320,31 @@ function MenusTab() {
 }
 
 const amt = (i: FoodItem) => (i.grams !== undefined ? `${fmt(i.grams)}g` : i.servings !== undefined ? `×${fmt(i.servings, 2)}` : '—')
+/** dry / cooked marker shown next to the grams, so "80g rice" is never ambiguous */
+const cookTag = (i: FoodItem, he: boolean) => (i.cookState === 'raw' ? (he ? 'יבש/לא מבושל' : 'raw/dry') : i.cookState === 'cooked' ? (he ? 'מבושל' : 'cooked') : '')
+
+/** Target (from the menu or goals) vs what the menu's meals add up to vs what was actually eaten. */
+function TargetPlanEaten({ target, planned, eaten, targetFrom }: { target: Macros; planned?: Macros; eaten: Macros; targetFrom: string }) {
+  const { t } = useT()
+  const rows = [['kcal', t('קלוריות', 'Calories'), 0], ['protein', t('חלבון (ג׳)', 'Protein (g)'), 0], ['carbs', t('פחמימה (ג׳)', 'Carbs (g)'), 0], ['fat', t('שומן (ג׳)', 'Fat (g)'), 0]] as const
+  const gap = planned && isNum(target.kcal) && isNum(planned.kcal) && target.kcal > 0 ? planned.kcal - target.kcal : undefined
+  return (
+    <div className="mt-3 rounded-xl bg-surface-2/60 p-2.5">
+      <div className={cx('grid gap-1 text-[11px] text-mute pb-1 border-b border-line', planned ? 'grid-cols-[1fr_4rem_4rem_4rem]' : 'grid-cols-[1fr_4rem_4rem]')}>
+        <span /><span className="text-center">{t('יעד', 'Target')}</span>{planned && <span className="text-center">{t('בתפריט', 'Menu')}</span>}<span className="text-center">{t('נאכל', 'Eaten')}</span>
+      </div>
+      {rows.map(([k, l, d]) => (
+        <div key={k} className={cx('grid gap-1 text-sm py-1 num', planned ? 'grid-cols-[1fr_4rem_4rem_4rem]' : 'grid-cols-[1fr_4rem_4rem]')}>
+          <span className="text-silver">{l}</span><span className="text-center">{fmt(target[k], d)}</span>{planned && <span className="text-center text-silver">{fmt(planned[k], d)}</span>}<b className="text-center">{fmt(eaten[k], d)}</b>
+        </div>))}
+      <p className="text-[10px] text-mute mt-1">{targetFrom}</p>
+      {isNum(gap) && Math.abs(gap) > Math.max(30, (target.kcal ?? 0) * 0.02) && <p className="text-[11px] text-warn mt-1">{t(`סך הארוחות בתפריט ${gap > 0 ? 'גבוה' : 'נמוך'} מהיעד ב-${fmt(Math.abs(gap))} קלוריות. היעד הוא מה שהמאמן קבע; הערכים של המזונות הם הערכה.`, `The menu's meals add up to ${fmt(Math.abs(gap))} kcal ${gap > 0 ? 'above' : 'below'} the target.`)}</p>}
+    </div>
+  )
+}
+const SOURCE_HE: Record<string, string> = { label: 'תווית המוצר', manual: 'הוזן ידנית' }
+function sourceText(f: { source?: string; unverified?: boolean } | undefined, he: boolean): string {
+  if (!f) return he ? 'הערך הגיע מהתפריט או הוזן ידנית' : 'From the menu or entered by hand'
+  const src = f.source?.includes('Tzameret') || f.source?.includes('צמרת') ? (he ? 'מאגר צמרת, משרד הבריאות' : 'Tzameret (Ministry of Health)') : f.source?.startsWith('VENOM') ? (he ? 'מאגר VENOM' : 'VENOM library') : f.source ? (he ? SOURCE_HE[f.source] ?? f.source : f.source) : (he ? 'הוזן ידנית' : 'manual')
+  return `${he ? 'מקור הערכים' : 'Source'}: ${src}${f.unverified ? (he ? ' · הערכה כללית, לא נבדק מול תווית' : ' · generic estimate') : ''}`
+}
