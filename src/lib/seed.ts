@@ -1,17 +1,19 @@
 import { db } from '../db/db'
 import { getSettings, saveSettings } from '../db/settings'
-import type { Food, LibraryExercise, KosherType, CookState, Program } from '../db/types'
+import type { Food, LibraryExercise, KosherType, CookState, Program, MealPlan } from '../db/types'
 import foodsSeed from '../data/foods.seed.json'
 import exSeed from '../data/exercises.seed.json'
 import tzSeed from '../data/foods.tzameret.json'
 import exExtra from '../data/exercises.extra.json'
 import programsSeed from '../data/programs.seed.json'
+import menusSeed from '../data/menus.seed.json'
 import { currentRole } from '../db/role'
 
 /** Bump when a seed file changes: only items whose seedId is missing get added, so user edits/deletions are never overwritten. */
 export const FOOD_SEED_VERSION = 2
 export const EXERCISE_SEED_VERSION = 2
 export const PROGRAM_SEED_VERSION = 2
+export const MENU_SEED_VERSION = 1
 
 type SeedFood = { id: string; name_he: string; name_en: string; category: string; state: string; basis_g: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number; kosher_type: string; verification_status?: string }
 type SeedEx = {
@@ -55,7 +57,7 @@ export function tzToFood(r: TzRow, now = Date.now()): Food {
   }
 }
 
-export async function seedLibraries(): Promise<{ foods: number; exercises: number; programs: number }> {
+export async function seedLibraries(): Promise<{ foods: number; exercises: number; programs: number; menus: number }> {
   const s = await getSettings()
   const seeds = { ...s.seeds }
   let foods = 0, exercises = 0
@@ -86,6 +88,14 @@ export async function seedLibraries(): Promise<{ foods: number; exercises: numbe
     await db.programs.bulkAdd(add); programs = add.length
     seeds.programs = PROGRAM_SEED_VERSION
   }
-  if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises || seeds.programs !== s.seeds?.programs) await saveSettings({ seeds })
-  return { foods, exercises, programs }
+  let menus = 0
+  if ((seeds.menus ?? 0) < MENU_SEED_VERSION && currentRole() === 'coach') {
+    const from = seeds.menus ?? 0
+    const have = new Set((await db.mealPlans.toArray()).map((m) => m.id))
+    const add = (menusSeed.items as unknown as (MealPlan & { since: number })[]).filter((m) => m.since > from && !have.has(m.id)).map(({ since: _s, ...m }) => structuredClone(m))
+    await db.mealPlans.bulkAdd(add); menus = add.length
+    seeds.menus = MENU_SEED_VERSION
+  }
+  if (seeds.foods !== s.seeds?.foods || seeds.exercises !== s.seeds?.exercises || seeds.programs !== s.seeds?.programs || seeds.menus !== s.seeds?.menus) await saveSettings({ seeds })
+  return { foods, exercises, programs, menus }
 }
