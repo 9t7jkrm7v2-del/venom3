@@ -11,7 +11,9 @@ import { PageHeader, Card, Button, Empty, Sheet, Field, confirmAsk, toast, fmt, 
 import { uid } from '../lib/id'
 import suppCatalog from '../data/supplements.catalog.json'
 import { TrendChart } from '../components/Charts'
-import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Supplement, SuppSlot } from '../db/types'
+import { Icon } from '../components/Icons'
+import { CheckInReport, weightKg, type TraineeData } from './CheckInReport'
+import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Supplement, SuppSlot, Cardio } from '../db/types'
 import { cloud } from './client'
 import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess } from './sync'
 import { useExName } from '../lib/exName'
@@ -251,7 +253,8 @@ export function TraineePage() {
     const food = Array.from({ length: 14 }, (_, i) => addDays(todayKey(), -i)).map((date) => ({ date, ...totals(logs.filter((l) => l.date === date).map((l) => l.item)), steps: days.find((x) => x.date === date)?.steps }))
     const wk = food.slice(0, 7).filter((f) => f.kcal)
     const avgKcal = wk.length ? Math.round((sum(wk.map((f) => f.kcal)) ?? 0) / wk.length) : undefined
-    return { weights, sessions, sets, food, checkins, avgKcal }
+    const report: TraineeData = { weights, sessions, sets, logs, days, cardio: of<Cardio>('cardio'), checkins }
+    return { weights, sessions, sets, food, checkins, avgKcal, report }
   }, [recs])
   if (!me) return <div className="px-4"><Empty>{t('נדרש חשבון מאמן.', 'Coach account required.')}</Empty></div>
 
@@ -293,11 +296,23 @@ export function TraineePage() {
           <div className="grid grid-cols-[3.5rem_1fr_1fr_1fr_1fr_1fr] gap-1 text-[11px] text-mute pb-1 border-b border-line ltr"><span>date</span><span>kcal</span><span>P</span><span>C</span><span>F</span><span>steps</span></div>
           {d.food.map((f) => <div key={f.date} className="grid grid-cols-[3.5rem_1fr_1fr_1fr_1fr_1fr] gap-1 text-sm num py-1.5 border-b border-line/50 last:border-0 ltr"><span className="text-mute">{shortDate(f.date)}</span><span>{fmt(f.kcal)}</span><span>{fmt(f.protein)}</span><span>{fmt(f.carbs)}</span><span>{fmt(f.fat)}</span><span>{fmt(f.steps)}</span></div>)}
         </Card>}
-        {recs && tab === 'checkins' && (d.checkins.length ? d.checkins.map((c) => (
-          <Card key={c.id} onClick={() => setOpenC(openC === c.id ? null : c.id)}>
-            <div className="flex justify-between"><b>{c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין', 'Check-in')} {shortDate(c.date)}</b><span className="text-xs text-mute">{c.status === 'sent' ? t('נשלח', 'sent') : t('טיוטה', 'draft')}</span></div>
-            {openC === c.id && <pre className="whitespace-pre-wrap text-xs text-silver mt-2 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre>}
-          </Card>)) : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
+        {recs && tab === 'checkins' && (d.checkins.length ? d.checkins.map((c) => {
+          const kg = weightKg(c), prevC = d.checkins.find((x) => x.date < c.date && (x.kind ?? 'weekly') === (c.kind ?? 'weekly')), pk = prevC && weightKg(prevC)
+          return (
+            <button key={c.id} onClick={() => setOpenC(c.id)} className="w-full card p-4 flex items-center gap-3 text-start active:scale-[.99] transition">
+              <span className="size-11 rounded-2xl grid place-items-center bg-venom/15 text-neon shrink-0"><Icon name="clipboard" className="size-5" /></span>
+              <span className="flex-1 min-w-0">
+                <b className="block">{c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · <span className="num">{shortDate(c.date)}</span></b>
+                <span className="text-xs text-mute">{c.status === 'sent' ? t('נשלח', 'sent') : t('טיוטה', 'draft')}{kg !== undefined && <> · <span className="num ltr inline-block">{fmt(kg, 1)} kg</span>{pk !== undefined && <span className={cx('num ltr inline-block ms-1', kg - pk < 0 ? 'text-ok' : kg - pk > 0 ? 'text-neon' : '')}>({kg - pk > 0 ? '+' : ''}{fmt(Math.round((kg - pk) * 10) / 10, 1)})</span>}</>}</span>
+              </span>
+              <Icon name="chevron" className="size-4 text-mute rtl:rotate-180" />
+            </button>)
+        }) : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
+        {(() => { const c = d.checkins.find((x) => x.id === openC); return (
+          <Sheet open={!!c} onClose={() => setOpenC(null)} wide title={c ? `${c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · ${shortDate(c.date)}` : ''}>
+            {c && <CheckInReport c={c} data={d.report} />}
+            {c && <details className="mt-3"><summary className="text-xs text-mute py-2 cursor-pointer">{t('הטקסט המלא כפי שנשלח', 'Full text as sent')}</summary><pre className="whitespace-pre-wrap text-xs text-silver mt-1 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre></details>}
+          </Sheet>) })()}
         {tab === 'plan' && (<>
           <Card title={t('מה נשלח למתאמן', 'Sent to this trainee')}>
             {!assigned.length && <div className="text-sm text-mute">{t('עוד לא נשלח כלום.', 'Nothing sent yet.')}</div>}
