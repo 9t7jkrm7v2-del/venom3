@@ -13,7 +13,7 @@ export const COACH_KINDS = ['programs', 'mealPlans', 'supplements'] as const
 export type CoachKind = (typeof COACH_KINDS)[number]
 
 // ---- outbox: keys of local rows changed since the last push (kept in localStorage) ----
-const OUTBOX = 'venom.outbox'
+const OUTBOX = db.name === 'venom3' ? 'venom.outbox' : `venom.outbox.${db.name}`
 let tracking = false
 const readOutbox = (): Record<string, 1> => { try { return JSON.parse(localStorage.getItem(OUTBOX) || '{}') } catch { return {} } }
 let outbox = readOutbox()

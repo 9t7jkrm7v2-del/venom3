@@ -37,7 +37,14 @@ export function installRoleGuards() {
   })
   db.table('settings').hook('deleting', () => { if (role === 'trainee' && !bypass) throw new LockedError() })
 }
-export async function loadRole() { role = (await getSettings()).role ?? 'coach' }
+const DEVICE_TRAINEE = 'venom.device.trainee'
+export async function loadRole() {
+  role = (await getSettings()).role ?? 'coach'
+  // signed out on a trainee's phone: the empty guest app stays in trainee mode (no coach tools without the coach account)
+  try {
+    if (db.name === 'venom3-guest' && role !== 'trainee' && localStorage.getItem(DEVICE_TRAINEE)) { await saveSettings({ role: 'trainee' }); role = 'trainee' }
+  } catch { /* no storage */ }
+}
 
 /** run writes to the coach-only tables on behalf of the sync (coach content arriving from the server) */
 export async function withBypass<T>(fn: () => Promise<T>): Promise<T> {
@@ -50,6 +57,7 @@ export async function setRoleFromServer(serverRole: Role) {
   const s = await getSettings()
   if (s.role !== serverRole || s.coachCode) { await withBypass(() => saveSettings({ role: serverRole, coachCode: undefined })) }
   role = serverRole
+  try { if (serverRole === 'trainee') localStorage.setItem(DEVICE_TRAINEE, '1') } catch { /* no storage */ }
 }
 
 export function useIsTrainee() { return useSettings().role === 'trainee' }

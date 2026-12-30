@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { cloud } from './client'
 import { cloudConfigured } from './config'
+import { bindUser, boundUser } from '../db/db'
 import { installSyncHooks, setTracking, syncNow, enqueueAll } from './sync'
 
 let debounce: ReturnType<typeof setTimeout> | undefined
@@ -9,6 +10,8 @@ export async function startCloud(firstSignIn = false) {
   const sb = await cloud()
   const { data: { session } } = await sb.auth.getSession()
   if (!session) return
+  // keep each account's data in its own local database
+  if (boundUser() !== session.user.id && bindUser(session.user.id)) { location.reload(); return }
   installSyncHooks()
   const seededKey = `venom.cloud.seeded.${session.user.id}`
   if (firstSignIn || !localStorage.getItem(seededKey)) { await enqueueAll(); localStorage.setItem(seededKey, '1') }

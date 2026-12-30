@@ -57,7 +57,32 @@ export class VenomDB extends Dexie {
   }
 }
 
-export const db = new VenomDB()
+// ---- one local database per account on this device ----
+// The device's original database ("venom3") belongs to the first account that signs in on it (its owner).
+// Any other account gets its own database; signed out, the app opens an empty guest database.
+// So two people who sign in on the same phone never see each other's data.
+const OWNER = 'venom.db.owner'
+const USER = 'venom.user'
+const ls = (k: string) => { try { return localStorage.getItem(k) ?? undefined } catch { return undefined } }
+export function dbNameFor(user?: string, owner?: string): string {
+  if (!user) return owner ? 'venom3-guest' : 'venom3'
+  return !owner || owner === user ? 'venom3' : `venom3-u-${user}`
+}
+export const db = new VenomDB(dbNameFor(ls(USER), ls(OWNER)))
+
+/** Called when an account is signed in on this device. Returns true when the app must reload to open that account's database. */
+export function bindUser(userId: string): boolean {
+  let owner = ls(OWNER)
+  if (!owner && db.name === 'venom3') { localStorage.setItem(OWNER, userId); owner = userId }
+  localStorage.setItem(USER, userId)
+  return dbNameFor(userId, owner) !== db.name
+}
+/** Called on sign out. Returns true when the app must reload (to close this account's data). */
+export function unbindUser(): boolean {
+  localStorage.removeItem(USER)
+  return dbNameFor(undefined, ls(OWNER)) !== db.name
+}
+export const boundUser = () => ls(USER)
 
 export const TABLE_NAMES = [
   'settings', 'programs', 'sessions', 'sets', 'foods', 'mealPlans', 'foodLogs', 'days', 'savedMeals', 'recipes',

@@ -7,6 +7,7 @@ import { Icon } from '../components/Icons'
 import { cloud } from './client'
 import { cloudConfigured } from './config'
 import { startCloud } from './useCloud'
+import { unbindUser } from '../db/db'
 import { syncNow, setTracking, outboxSize } from './sync'
 
 /** Two-step sign-in (authenticator app). Required by the server for coach access. */
@@ -156,7 +157,7 @@ export function AccountCard() {
       </div>)}
       {!c.coachId && <div className="rounded-xl bg-surface-2 p-3 space-y-1">
         <Toggle checked={!!s.cloudBackupSelf} onChange={(v) => void saveSettings({ cloudBackupSelf: v }).then(async () => { if (v) await syncNow(await cloud()) }).catch(() => {})} label={t('גיבוי הנתונים שלי לשרת', 'Back up my own data to the server')} />
-        <p className="text-[11px] text-mute">{t('כבוי: האימונים, האוכל, המשקל והצ׳ק אין שלך נשארים רק בטלפון. דולק: נשמר גם בשרת, רק אתה רואה אותם. תמונות גוף והתוכניות שלך לא עולות בכל מקרה.', 'Off: your workouts, food, weight and check-ins stay on this phone. On: also kept on the server, visible only to you. Body photos and your own plans are never uploaded.')}</p>
+        <p className="text-[11px] text-mute">{t('כבוי: האימונים, האוכל, המשקל והצ׳ק אין שלך נשארים רק בטלפון. דולק: נשמר גם בשרת, רק אתה רואה אותם. תמונות גוף לא עולות בכל מקרה.', 'Off: your workouts, food, weight and check-ins stay on this phone. On: also kept on the server, visible only to you. Body photos are never uploaded.')}</p>
       </div>}
       {msg && <div className="text-sm text-warn">{msg}</div>}
       <div className="grid grid-cols-2 gap-2">
@@ -165,6 +166,7 @@ export function AccountCard() {
         <Button variant="outline" disabled={busy} onClick={() => run(async () => {
           const sb = await cloud(); try { await syncNow(sb) } catch { /* sign out anyway */ }
           await sb.auth.signOut(); setTracking(false); await saveSettings({ cloud: undefined }); toast(t('התנתקת', 'Signed out'))
+          if (unbindUser()) setTimeout(() => location.reload(), 400)
         })}>{t('התנתקות', 'Sign out')}</Button>
       </div>
     </section>
