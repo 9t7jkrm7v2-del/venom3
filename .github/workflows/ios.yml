@@ -12,7 +12,7 @@ jobs:
   # The Intel machines are the ones GitHub actually has free.
   iphone:
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,11 +32,21 @@ jobs:
       # Starts a timer in the simulator, leaves the app and waits for the phone's own alert.
       - name: Rest alert on a simulator
         if: success() || failure()
+        timeout-minutes: 50
         run: |
           xcrun simctl list devices available | grep iPhone
           ID=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
           xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build-for-testing -quiet
-          xcrun simctl bootstatus "$ID" -b
+          # The simulator sometimes hangs while booting: give it 5 minutes, then wipe it and try again.
+          for n in 1 2 3; do
+            xcrun simctl bootstatus "$ID" -b & P=$!
+            for _ in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 5; done
+            if ! kill -0 $P 2>/dev/null; then wait $P && break; fi
+            kill $P 2>/dev/null || true
+            [ $n = 3 ] && { echo "::error::the simulator did not boot"; exit 1; }
+            xcrun simctl shutdown "$ID" || true; killall -9 com.apple.CoreSimulator.CoreSimulatorService || true; sleep 5
+            xcrun simctl erase "$ID" || true
+          done
           xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
             -resultBundlePath result.xcresult test-without-building
       - name: Screenshots
