@@ -23,3 +23,5 @@ $P -d t -f "$HERE/onboarding_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|err
 $P -d t -f "$HERE/delete_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
 $P -d t -f "$HERE/sync_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
 $P -d t -f "$HERE/dashboard_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
+$P -d t -f "$HERE/messages_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
+$P -d t -f "$HERE/push_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"

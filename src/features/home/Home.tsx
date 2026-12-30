@@ -114,6 +114,14 @@ export default function Home() {
       <div className="relative z-10 px-4 space-y-3 -mt-2">
         {inShabbatWindow(s.shabbat, new Date(now)) && <div className="card p-3 text-sm">🕯️ {t('שבת שלום — התזכורות מושתקות.', 'Shabbat mode — reminders paused.')}</div>}
 
+        {!!s.unreadMsgs && s.cloud?.role === 'trainee' && (
+          <button onClick={() => nav('/messages')} className="gate-card w-full text-start p-4 flex items-center gap-3 animate-rise border-neon/60">
+            <span className="size-11 rounded-2xl grid place-items-center bg-venom/25 text-neon shrink-0 text-xl">💬</span>
+            <span className="flex-1 min-w-0"><span className="block font-bold">{s.unreadMsgs === 1 ? t('הודעה חדשה מהמאמן', 'New message from your coach') : t(`${s.unreadMsgs} הודעות חדשות מהמאמן`, `${s.unreadMsgs} new messages from your coach`)}</span><span className="block text-xs text-mute">{t('לחץ כדי לקרוא ולענות.', 'Tap to read and reply.')}</span></span>
+            <Icon name="chevron" className="size-5 text-mute rtl:rotate-180" />
+          </button>
+        )}
+
         {replyNew > 0 && (
           <button onClick={() => nav('/more/checkin')} className="gate-card w-full text-start p-4 flex items-center gap-3 animate-rise border-neon/60">
             <span className="size-11 rounded-2xl grid place-items-center bg-venom/25 text-neon shrink-0"><Icon name="clipboard" className="size-6" /></span>

@@ -1,3 +1,5 @@
+import { PushCard } from './PushCard'
+import { disablePush } from './push'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '../lib/i18n'
@@ -143,12 +145,14 @@ export function AccountCard() {
         <Toggle checked={!!s.cloudBackupSelf} onChange={(v) => void saveSettings({ cloudBackupSelf: v }).then(async () => { if (v) await syncNow(await cloud()) }).catch(() => {})} label={t('גיבוי הנתונים שלי לשרת', 'Back up my own data to the server')} />
         <p className="text-[11px] text-mute">{t('כבוי: האימונים, האוכל, המשקל והצ׳ק אין שלך נשארים רק בטלפון. דולק: נשמר גם בשרת, רק אתה רואה אותם. תמונות גוף לא עולות בכל מקרה.', 'Off: your workouts, food, weight and check-ins stay on this phone. On: also kept on the server, visible only to you. Body photos are never uploaded.')}</p>
       </div>}
+      <PushCard userId={c.userId} role={c.role} linked={!!c.coachId} />
       {msg && <div className="text-sm text-warn">{msg}</div>}
       <div className="grid grid-cols-2 gap-2">
         {c.role === 'coach' ? <Button onClick={() => nav('/coach')}>{t('המתאמנים שלי', 'My trainees')}</Button>
           : <Button variant="soft" disabled={busy} onClick={() => run(async () => { const r = await syncNow(await cloud()); toast(`${t('סונכרן', 'Synced')} ${r}`) })}>{t('סנכרן עכשיו', 'Sync now')}</Button>}
         <Button variant="outline" disabled={busy} onClick={() => run(async () => {
           const sb = await cloud(); try { await syncNow(sb) } catch { /* sign out anyway */ }
+          await disablePush(sb, c.userId)
           await sb.auth.signOut(); setTracking(false); await saveSettings({ cloud: undefined }); toast(t('התנתקת', 'Signed out'))
           if (unbindUser()) setTimeout(() => location.reload(), 400)
         })}>{t('התנתקות', 'Sign out')}</Button>
