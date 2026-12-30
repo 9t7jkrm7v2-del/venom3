@@ -6,12 +6,13 @@ import { useSettings } from '../../db/settings'
 import { activeProgram, dayFor, startWorkout } from '../../db/training'
 import { patchDay, menuFor } from '../../db/nutrition'
 import { currentPhase, nextCompetition } from '../../db/competition'
-import { todayKey, formatKey, inShabbatWindow } from '../../lib/dates'
+import { todayKey, formatKey, inShabbatWindow, weekdayOfKey } from '../../lib/dates'
 import { totals, sum } from '../../lib/calc'
 import { useT, muscleLabel } from '../../lib/i18n'
 import { useUnit } from '../../lib/units'
 import { uid } from '../../lib/id'
 import { Button, Ring, NumInput, Sheet, fmt, cx } from '../../components/ui'
+import { useTools } from '../more/tools'
 import { Icon } from '../../components/Icons'
 import { Avatar } from '../../components/Avatar'
 import { useNow } from '../../lib/timers'
@@ -28,6 +29,7 @@ export default function Home() {
   const nav = useNavigate()
   const unit = useUnit()
   const trainee = useIsTrainee()
+  const tools = useTools()
   const today = todayKey()
   const now = useNow()
   const [sheet, setSheet] = useState<null | 'steps' | 'weight'>(null)
@@ -40,10 +42,12 @@ export default function Home() {
       db.competitions.toArray(), db.supplements.filter((x) => x.active).toArray(), menuFor(today),
       db.sessions.where('date').equals(today).toArray(), db.measurements.orderBy('date').reverse().toArray(),
     ])
-    return { prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas }
+    const ciSent = (await db.checkins.where('date').equals(today).toArray()).some((c) => c.status === 'sent' && c.kind !== 'daily')
+    return { prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas, ciSent }
   }, [today])
   if (!d) return <div className="min-h-dvh" />
-  const { prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas } = d
+  const { prog, day, logs, cardio, lastW, comps, supps, menu, sessions, meas, ciSent } = d
+  const ciDay = weekdayOfKey(today) === s.checkInWeekday
 
   const wd = dayFor(prog, today)
   const active = sessions.find((x) => x.status === 'active')
@@ -108,6 +112,14 @@ export default function Home() {
 
       <div className="relative z-10 px-4 space-y-3 -mt-2">
         {inShabbatWindow(s.shabbat, new Date(now)) && <div className="card p-3 text-sm">🕯️ {t('שבת שלום — התזכורות מושתקות.', 'Shabbat mode — reminders paused.')}</div>}
+
+        {ciDay && !ciSent && (
+          <button onClick={() => nav('/more/checkin')} className="gate-card w-full text-start p-4 flex items-center gap-3 animate-rise border-venom/60">
+            <span className="size-11 rounded-2xl grid place-items-center bg-venom/25 text-neon shrink-0"><Icon name="clipboard" className="size-6" /></span>
+            <span className="flex-1 min-w-0"><span className="block font-bold">{t('היום יום צ׳ק אין', 'Check-in day')}</span><span className="block text-xs text-mute">{t('הטופס כבר מתמלא מהנתונים שלך. לחץ להשלמה ושליחה.', 'Prefilled from your data. Tap to finish and send.')}</span></span>
+            <Icon name="chevron" className="size-5 text-mute rtl:rotate-180" />
+          </button>
+        )}
 
         {/* ── ATHLETE ─────────────────────────── */}
         <button onClick={() => nav('/profile')} className="gate-card w-full text-start p-4 animate-rise">
@@ -218,6 +230,20 @@ export default function Home() {
             <span className="flex items-center gap-2 text-sm"><Icon name="scale" className="size-4 text-neon" />{t('שקילת בוקר', 'Morning weigh-in')}</span>
             <span className="text-xs text-neon">{lastW?.date === today ? `✓ ${fmt(unit.show(lastW.kg), 1)} ${unit.label}` : `+ ${t('הוסף', 'Add')}`}</span>
           </button>
+        </section>
+
+        {/* ── TOOLS ───────────────────────────── */}
+        <section className="gate-card p-4 animate-rise">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold tracking-[.2em] uppercase text-mute ltr">Tools</span>
+            <button onClick={() => nav('/tools')} className="text-[11px] text-neon">{t('כל הכלים ←', 'All tools →')}</button>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {tools.filter((x) => ['/more/checkin', '/supplements', '/more/timers', '/more/recovery'].includes(x.to)).map((x) => (
+              <button key={x.to} onClick={() => nav(x.to)} className="rounded-2xl bg-surface-2/80 py-3 px-1 grid place-items-center gap-1 min-h-[72px] active:scale-95 transition">
+                <Icon name={x.icon} className="size-6 text-neon" /><span className="text-[11px] text-silver text-center leading-tight">{x.title}</span>
+              </button>))}
+          </div>
         </section>
 
         <div className="text-center text-[10px] tracking-[.6em] text-mute py-4 ltr">BUILT TO EVOLVE</div>

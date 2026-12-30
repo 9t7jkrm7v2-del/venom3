@@ -1,5 +1,5 @@
+import { useTools } from '../more/tools'
 import { AccountCard } from '../../cloud/AccountCard'
-import { useIsTrainee } from '../../db/role'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -56,26 +56,13 @@ export default function Profile() {
     if (old) await db.photos.delete(old)
     toast(t('תמונת הפרופיל עודכנה', 'Profile photo updated'))
   }
-  const trainee = useIsTrainee()
   function openEdit() { setDraft({ p: { ...s.profile }, heightCm: s.heightCm, birthYear: s.birthYear }); setEdit(true) }
   async function saveEdit() {
     await saveSettings({ profile: draft.p, heightCm: draft.heightCm, birthYear: draft.birthYear })
     setEdit(false); toast(t('נשמר', 'Saved'))
   }
 
-  const tools: [string, string, string, string][] = [
-    ...(s.cloud?.role === 'coach' ? [['/coach', 'clipboard', t('המתאמנים שלי', 'My trainees'), t('מעקב ושליחת תוכניות', 'Track & send plans')] as [string, string, string, string]] : []),
-    ['/more/checkin', 'clipboard', 'Coach Check-in', t('צ׳ק אין שבועי למאמן', 'Weekly check-in')],
-    ['/more/pro', 'trophy', 'Road to Pro', t('תחרויות ושלבים', 'Competitions & phases')],
-    ['/evolve/analytics', 'chart', 'Analytics', t('גרפים ודוחות', 'Charts & reports')],
-    ['/more/cardio', 'cardio', t('אירובי וצעדים', 'Cardio'), t('ביצוע מול תכנון', 'Done vs plan')],
-    ['/more/recovery', 'moon', 'Recovery', t('שינה, אנרגיה, עיכול', 'Sleep, energy, digestion')],
-    ['/more/tasks', 'list', t('משימות יומיות', 'Daily tasks'), t('הרגלים וצ׳קליסט', 'Habits')],
-    ['/more/timers', 'clock', t('טיימרים', 'Timers'), t('מנוחה, ידני, אירובי', 'Rest, manual, cardio')],
-    ...(trainee ? [] : [['/more/import', 'import', t('ייבוא', 'Import'), 'PDF · Excel · CSV'] as [string, string, string, string]]),
-    ['/more/backup', 'save', t('גיבוי וייצוא', 'Backup'), 'JSON · CSV'],
-    ['/more/settings', 'settings', t('הגדרות', 'Settings'), t('יעדים, שבת, יחידות, רקע', 'Goals, Shabbat, units')],
-  ]
+  const tools = useTools().map((x) => [x.to, x.icon, x.title, x.sub] as [string, string, string, string])
 
   return (
     <div className="px-4 space-y-3 pt-1 pb-4">

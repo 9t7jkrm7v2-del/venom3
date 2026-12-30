@@ -40,6 +40,7 @@ const ImportPage = lazy(() => import('./features/io/ImportPage'))
 const BackupPage = lazy(() => import('./features/io/BackupPage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const TasksPage = lazy(() => import('./features/more/TasksPage'))
+const Tools = lazy(() => import('./features/more/More'))
 const Analytics = lazy(() => import('./features/evolve/Analytics'))
 const CoachPage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.CoachPage })))
 const JoinPage = lazy(() => import('./cloud/JoinPage'))
@@ -104,7 +105,8 @@ export default function App() {
                 <Route path="/schedule" element={<CalendarPage />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/evolve/analytics" element={<Analytics />} />
-                <Route path="/more" element={<Navigate to="/profile" replace />} />
+                <Route path="/more" element={<Navigate to="/tools" replace />} />
+                <Route path="/tools" element={<Tools />} />
                 <Route path="/more/timers" element={<Timers />} />
                 <Route path="/more/recovery" element={<RecoveryPage />} />
                 <Route path="/more/cardio" element={<CardioPage />} />
