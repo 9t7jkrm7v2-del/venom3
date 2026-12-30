@@ -281,6 +281,8 @@ export interface CheckIn {
   fields: CheckInFields
   photoIds: ID[]
   coachFeedback?: string
+  /** the coach's reply arrived and was not opened yet */
+  coachReplyNew?: boolean
   coachChanges?: string
   status: 'draft' | 'sent'
   /** weekly (default) or a short daily check-in in the same format */

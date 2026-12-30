@@ -131,7 +131,7 @@ export function CheckInReport({ c, data }: { c: CheckIn; data: TraineeData }) {
           <div key={k}><div className="text-[11px] text-mute">{label(k)}</div><div className="text-sm whitespace-pre-wrap rtl:text-right" dir="auto">{c.fields[k]}</div></div>))}</div>
       </Card>}
 
-      {c.photoIds.length > 0 && <p className="text-xs text-mute text-center">📷 {t(`${c.photoIds.length} תמונות צורפו. הן נשארות בטלפון של המתאמן ונשלחות דרך השיתוף.`, `${c.photoIds.length} photos attached; they stay on the trainee's phone and go via share.`)}</p>}
+      {(c.photoIds?.length ?? 0) > 0 && <p className="text-xs text-mute text-center">📷 {t(`${c.photoIds.length} תמונות צורפו. הן נשארות בטלפון של המתאמן ונשלחות דרך השיתוף.`, `${c.photoIds.length} photos attached; they stay on the trainee's phone and go via share.`)}</p>}
     </div>
   )
 }

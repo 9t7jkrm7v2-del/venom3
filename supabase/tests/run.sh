@@ -22,3 +22,4 @@ psql -h $D -p 55432 -U gotrue -v ON_ERROR_STOP=1 -q -d t -f "$HERE/signup_test.s
 $P -d t -f "$HERE/onboarding_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
 $P -d t -f "$HERE/delete_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
 $P -d t -f "$HERE/sync_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
+$P -d t -f "$HERE/dashboard_test.sql" 2>&1 | grep -E "ok:|FAIL|PASSED|ERROR|error"
