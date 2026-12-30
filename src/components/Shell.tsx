@@ -20,6 +20,8 @@ export const DOCK = [
 ]
 
 /** Top bar on every screen: logo → Home, date, notifications, profile avatar. */
+const READ_KEY = 'venom.alerts.read'
+
 export function TopBar() {
   const { t, lang } = useT()
   const s = useSettings()
@@ -28,6 +30,11 @@ export function TopBar() {
   const [open, setOpen] = useState(false)
   const minute = Math.floor(useNow() / 60000)
   const alerts = useLiveQuery(() => computeAlerts(s), [s, minute, loc.pathname]) ?? []
+  // read / unread: an alert counts as read for the day once tapped (a new day brings it back as new)
+  const [read, setRead] = useState<Record<string, 1>>(() => { try { return JSON.parse(localStorage.getItem(READ_KEY) || '{}') } catch { return {} } })
+  const rid = (id: string) => `${id}:${todayKey()}`
+  const markRead = (ids: string[]) => { const n = { ...read }; ids.forEach((id) => { n[rid(id)] = 1 }); for (const k of Object.keys(n)) if (!k.endsWith(todayKey())) delete n[k]; setRead(n); localStorage.setItem(READ_KEY, JSON.stringify(n)) }
+  const unread = alerts.filter((a) => !read[rid(a.id)])
   if (loc.pathname.startsWith('/train/live') || loc.pathname === '/') return null
   return (
     <>
@@ -43,7 +50,7 @@ export function TopBar() {
           <div className="flex-1" />
           <button onClick={() => setOpen(true)} className="relative size-10 grid place-items-center rounded-full text-silver hover:text-white" aria-label={t('התראות', 'Notifications')}>
             <Icon name="bell" />
-            {alerts.length > 0 && <span className="absolute top-1.5 end-1.5 min-w-4 h-4 px-1 rounded-full bg-neon text-[10px] font-bold grid place-items-center text-white">{alerts.length}</span>}
+            {unread.length > 0 && <span className="absolute top-1.5 end-1.5 min-w-4 h-4 px-1 rounded-full bg-neon text-[10px] font-bold grid place-items-center text-white">{unread.length}</span>}
           </button>
           <button onClick={() => nav('/profile')} aria-label={t('פרופיל', 'Profile')}><Avatar size={36} /></button>
         </div>
@@ -51,10 +58,11 @@ export function TopBar() {
       <Sheet open={open} onClose={() => setOpen(false)} title={t('התראות', 'Notifications')}>
         {alerts.length ? (
           <div className="space-y-2">
-            {alerts.map((a) => (
-              <button key={a.id} onClick={() => { setOpen(false); nav(a.to) }} className={cx('w-full flex items-center gap-3 p-3 rounded-2xl text-start', a.level === 'warn' ? 'bg-warn/10' : 'bg-surface-2')}>
+            {unread.length > 0 && <div className="flex justify-end"><button className="text-xs text-neon py-2" onClick={() => markRead(alerts.map((a) => a.id))}>{t('סמן הכול כנקרא', 'Mark all read')}</button></div>}
+            {[...unread, ...alerts.filter((a) => read[rid(a.id)])].map((a) => (
+              <button key={a.id} onClick={() => { markRead([a.id]); setOpen(false); nav(a.to) }} className={cx('w-full flex items-center gap-3 p-3 rounded-2xl text-start min-h-[56px] transition', read[rid(a.id)] ? 'bg-surface-2/40 opacity-60' : a.level === 'warn' ? 'bg-warn/10' : 'bg-surface-2')}>
                 <span className={cx('size-9 rounded-xl grid place-items-center shrink-0', a.level === 'warn' ? 'text-warn bg-warn/10' : 'text-neon bg-venom/15')}><Icon name={a.icon} className="size-5" /></span>
-                <span className="flex-1">{a.text[lang]}</span>
+                <span className="flex-1">{a.text[lang]}{!read[rid(a.id)] && <span className="inline-block size-2 rounded-full bg-neon ms-2 align-middle" aria-label={t('חדש', 'new')} />}</span>
                 <Icon name="chevron" className="size-4 text-mute rtl:rotate-180" />
               </button>
             ))}
