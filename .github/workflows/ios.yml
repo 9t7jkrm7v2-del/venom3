@@ -13,7 +13,7 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, xcode-27] } # xcode-27 machines are often unavailable; macos-26 is the fallback
+      matrix: { os: [macos-26, macos-26-intel, xcode-27] } # xcode-27 machines are often unavailable; macos-26 is the fallback
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -35,7 +35,10 @@ jobs:
           test -f "$A/rest_end.wav" && test -f "$A/he.lproj/InfoPlist.strings"
   # Starts a timer in the simulator, leaves the app and waits for the phone's own alert.
   rest-alert:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -60,4 +63,4 @@ jobs:
         run: xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: rest-alert, path: shots }
+        with: { name: 'rest-alert-${{ matrix.os }}', path: shots }
