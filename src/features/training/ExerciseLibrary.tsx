@@ -72,9 +72,9 @@ function Row({ x, onClick, action }: { x: LibraryExercise; onClick: () => void; 
 }
 
 /** Pick from the library into a plan / workout. */
-export function ExercisePicker({ onPick, onCustom }: { onPick: (e: PlanExercise) => void; onCustom: () => void }) {
+export function ExercisePicker({ onPick, onCustom, muscle: initialMuscle = '', note }: { onPick: (e: PlanExercise) => void; onCustom: () => void; muscle?: string; note?: string }) {
   const { t } = useT()
-  const [q, setQ] = useState(''), [muscle, setMuscle] = useState('')
+  const [q, setQ] = useState(''), [muscle, setMuscle] = useState(initialMuscle)
   const list = useLibrary(q, muscle)
   return (
     <div>
@@ -83,7 +83,7 @@ export function ExercisePicker({ onPick, onCustom }: { onPick: (e: PlanExercise)
       {list.length ? list.slice(0, 200).map((x) => (
         <Row key={x.id} x={x} onClick={() => onPick(libToPlan(x))} action={<span className="text-neon"><Icon name="plus" className="size-5" /></span>} />
       )) : <Empty>{t('לא נמצא תרגיל.', 'No exercise found.')}</Empty>}
-      <p className="text-[10px] text-mute mt-2">{t('הסטים, החזרות והמנוחה הם ברירת מחדל. אחרי ההוספה אפשר לשנות אותם בתוכנית, והמאגר לא משתנה.', 'Sets, reps and rest are defaults. Change them in the plan; the library stays the same.')}</p>
+      <p className="text-[10px] text-mute mt-2">{note ?? t('הסטים, החזרות והמנוחה הם ברירת מחדל. אחרי ההוספה אפשר לשנות אותם בתוכנית, והמאגר לא משתנה.', 'Sets, reps and rest are defaults. Change them in the plan; the library stays the same.')}</p>
     </div>
   )
 }

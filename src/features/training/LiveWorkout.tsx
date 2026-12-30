@@ -6,6 +6,7 @@ import type { SessionExercise, SetLog, WorkoutSession } from '../../db/types'
 import type { useUnit as UU } from '../../lib/units'
 import { getActiveSession, logSet, previousSets, updateSession, finishWorkout, discardWorkout, newExercise, newSet, deleteSetLog } from '../../db/training'
 import { useSettings } from '../../db/settings'
+import { useIsTrainee } from '../../db/role'
 import { useT, SET_TYPES, muscleLabel } from '../../lib/i18n'
 import { useUnit } from '../../lib/units'
 import { timers, useNow, useTimer } from '../../lib/timers'
@@ -30,13 +31,14 @@ export default function LiveWorkout() {
   const unit = useUnit()
   const now = useNow()
   const rest = useTimer('rest')
+  const trainee = useIsTrainee()
   const session = useLiveQuery(() => getActiveSession(), [])
   const logs = useLiveQuery(() => (session ? db.sets.where('sessionId').equals(session.id).toArray() : []), [session?.id]) ?? []
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [prev, setPrev] = useState<SetLog[]>([])
   const [expanded, setExpanded] = useState<string | null>(null)
   const [pr, setPr] = useState<string[] | null>(null)
-  const [sheet, setSheet] = useState<null | 'replace' | 'add' | 'custom' | 'order' | 'finish' | 'notes'>(null)
+  const [sheet, setSheet] = useState<null | 'replace' | 'swapCustom' | 'add' | 'custom' | 'order' | 'finish' | 'notes'>(null)
   const [finishNotes, setFinishNotes] = useState('')
   const [customReplace, setCustomReplace] = useState('')
 
@@ -211,7 +213,7 @@ export default function LiveWorkout() {
             {idx > 0 && <Button size="sm" variant="ghost" onClick={() => patch({ currentIndex: idx - 1 })}>{lang === 'he' ? '→' : '←'} {t('הקודם', 'Prev')}</Button>}
             <Button size="sm" variant="ghost" onClick={() => updEx({ sets: [...ex.sets, newSet({ type: ex.sets.at(-1)?.type ?? 'working', reps: ex.sets.at(-1)?.reps, weight: ex.sets.at(-1)?.weight, restSec: ex.sets.at(-1)?.restSec })] })}>+ {t('סט', 'Set')}</Button>
             <Button size="sm" variant="ghost" onClick={() => setSheet('replace')}>⇄ {t('החלף', 'Swap')}</Button>
-            <Button size="sm" variant="ghost" onClick={() => setSheet('add')}>+ {t('תרגיל', 'Exercise')}</Button>
+            {!trainee && <Button size="sm" variant="ghost" onClick={() => setSheet('add')}>+ {t('תרגיל', 'Exercise')}</Button>}
             <Button size="sm" variant="ghost" onClick={() => setSheet('order')}>↕ {t('סדר', 'Reorder')}</Button>
             <Button size="sm" variant="ghost" onClick={() => { updEx({ skipped: !ex.skipped }); if (!ex.skipped && !isLast) patch({ currentIndex: idx + 1 }) }}>{ex.skipped ? t('בטל דילוג', 'Unskip') : t('דלג', 'Skip')}</Button>
             <Button size="sm" variant="ghost" onClick={() => nav(`/train/exercise/${encodeURIComponent(ex.name.trim().toLowerCase().replace(/\s+/g, ' '))}`)}>📈 {t('היסטוריה', 'History')}</Button>
@@ -237,11 +239,17 @@ export default function LiveWorkout() {
 
       <Sheet open={sheet === 'replace'} onClose={() => setSheet(null)} title={t('החלפת תרגיל', 'Swap exercise')}>
         {ex && <div className="space-y-2">
-          <p className="text-xs text-mute">{t('ההחלפה חלה רק על האימון הזה. התוכנית של המאמן לא משתנה.', 'Applies to this workout only. The coach program is unchanged.')}</p>
+          <p className="text-xs text-mute">{trainee ? t('אפשר להחליף רק לחלופות שהמאמן אישר. ההחלפה חלה על האימון הזה בלבד.', 'Only coach-approved alternatives. Applies to this workout only.') : t('ההחלפה חלה רק על האימון הזה. התוכנית לא משתנה.', 'Applies to this workout only. The program is unchanged.')}</p>
           {(ex.alternatives ?? []).map((a) => <Button key={a} variant="outline" className="w-full" dir="auto" onClick={() => { updEx({ name: a, alternatives: [...new Set([ex.name, ...(ex.alternatives ?? []).filter((x) => x !== a)])] }); setSheet(null) }}>{xn(a)}</Button>)}
-          <div className="flex gap-2"><TextInput dir="ltr" value={customReplace} onChange={setCustomReplace} placeholder={t('תרגיל אחר…', 'Other exercise…')} />
-            <Button disabled={!customReplace.trim()} onClick={() => { updEx({ name: customReplace.trim(), alternatives: [...new Set([ex.name, ...(ex.alternatives ?? [])])] }); setCustomReplace(''); setSheet(null) }}>{t('החלף', 'Swap')}</Button></div>
+          {trainee && !(ex.alternatives ?? []).length && <div className="text-sm text-mute text-center py-3">{t('המאמן לא הגדיר חלופות לתרגיל הזה. אם המכשיר תפוס, אפשר לדלג או לשנות את הסדר.', 'Your coach set no alternatives for this exercise. You can skip it or change the order.')}</div>}
+          {!trainee && <ExercisePicker muscle={ex.muscle ?? ''} note={t('ההצעות מסוננות לאותה קבוצת שריר. אפשר לשנות בסינון.', 'Filtered to the same muscle group.')}
+            onPick={(e) => { updEx({ name: e.name, muscle: e.muscle ?? ex.muscle, alternatives: [...new Set([ex.name, ...(ex.alternatives ?? []).filter((x) => x !== e.name)])] }); setSheet(null) }}
+            onCustom={() => setSheet('swapCustom')} />}
         </div>}
+      </Sheet>
+      <Sheet open={sheet === 'swapCustom'} onClose={() => setSheet(null)} title={t('תרגיל שלא במאגר', 'Custom exercise')}>
+        {ex && <div className="flex gap-2"><TextInput dir="ltr" value={customReplace} onChange={setCustomReplace} placeholder={t('שם התרגיל…', 'Exercise name…')} />
+          <Button disabled={!customReplace.trim()} onClick={() => { updEx({ name: customReplace.trim(), alternatives: [...new Set([ex.name, ...(ex.alternatives ?? [])])] }); setCustomReplace(''); setSheet(null) }}>{t('החלף', 'Swap')}</Button></div>}
       </Sheet>
       <Sheet open={sheet === 'add' || sheet === 'custom'} onClose={() => setSheet(null)} title={t('הוספת תרגיל', 'Add exercise')}>
         {sheet === 'add' ? <ExercisePicker onPick={(e) => { const next = [...exs, { ...e }]; setExs(next, next.length - 1); setSheet(null) }} onCustom={() => setSheet('custom')} />
