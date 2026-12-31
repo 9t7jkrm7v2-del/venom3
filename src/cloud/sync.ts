@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
-import { getSettings, saveSettings } from '../db/settings'
+import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../db/settings'
 import { withBypass, setRoleFromServer } from '../db/role'
 import type { Settings } from '../db/types'
 import { syncLibrary } from './library'
@@ -17,7 +17,7 @@ export type TraineeTable = (typeof SYNC_TABLES)[number] | 'profile'
 const OWN_ONLY = new Set<string>(['supplements', 'programs', 'mealPlans'])
 /** settings that are part of the user's profile (synced as the record profile/app) */
 export const PROFILE_KEYS = ['profile', 'goals', 'heightCm', 'birthYear', 'unit', 'lang', 'checkInWeekday', 'checkinFormat', 'shabbat', 'meatDairyWaitH',
-  'defaultRestSec', 'soundOn', 'vibrateOn', 'homeWidgets', 'photoStations', 'activeProgramId', 'exNamesHe', 'exerciseNamesEnglish'] as const
+  'defaultRestSec', 'soundOn', 'vibrateOn', 'homeWidgets', 'photoStations', 'activeProgramId', 'exNamesHe', 'exerciseNamesEnglish', 'cloudBackupSelf'] as const
 /** What a coach writes for a trainee (pulled down, read-only in trainee mode). */
 export const COACH_KINDS = ['programs', 'mealPlans', 'supplements'] as const
 export type CoachKind = (typeof COACH_KINDS)[number]
@@ -60,7 +60,7 @@ export function installSyncHooks() {
   db.table('settings').hook('creating', () => mark('profile', 'app'))
   db.table('settings').hook('updating', (mods: object, _k: unknown, old: object) => { if (profileChange(mods as Record<string, unknown>, old as Record<string, unknown>)) mark('profile', 'app') })
 }
-const pickProfile = (s: Settings) => Object.fromEntries(PROFILE_KEYS.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]))
+export const pickProfile = (s: Settings) => Object.fromEntries(PROFILE_KEYS.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]))
 
 /** queue every existing row (first sign-in on this device) */
 export async function enqueueAll() {
@@ -84,7 +84,8 @@ export async function pushOutbox(sb: SupabaseClient, userId: string, opts: { coa
       const drop = (ids: string[]) => { for (const id of ids) delete outbox[`${tbl}|${id}`] }
       // a coach's own plans/menus/supplements live in the coach library, not here
       if (opts.coach && OWN_ONLY.has(tbl)) { drop(chunk); continue }
-      const rows: unknown[] = tbl === 'profile' ? [pickProfile(await getSettings())] : await db.table(tbl).bulkGet(chunk)
+      if (tbl === 'profile') { drop(chunk); continue } // the profile has its own merge (syncProfile)
+      const rows: unknown[] = await db.table(tbl).bulkGet(chunk)
       // the coach's copies (fromCoach) are never sent back as the user's own
       const keep = chunk.map((id, j) => [id, rows[j]] as const).filter(([, r]) => !(OWN_ONLY.has(tbl) && (r as { fromCoach?: boolean } | undefined)?.fromCoach))
       drop(chunk.filter((id) => !keep.some(([k]) => k === id)))
@@ -124,7 +125,7 @@ export async function pullOwnRecords(sb: SupabaseClient, userId: string): Promis
       await withBypass(async () => {
         for (const r of rows) {
           if (outbox[`${r.tbl}|${r.id}`]) continue
-          if (r.tbl === 'profile') { if (!r.deleted) await saveSettings(r.data as Partial<Settings>); continue }
+          if (r.tbl === 'profile') continue // merged by syncProfile
           if (!(SYNC_TABLES as readonly string[]).includes(r.tbl)) continue
           const t = db.table(r.tbl)
           if (r.deleted) { await t.delete(r.id); continue }
@@ -195,6 +196,8 @@ export function syncNow(sb: SupabaseClient): Promise<string> {
         if (aal?.currentLevel === 'aal2') await syncLibrary(sb, user.id)
       } catch (e) { console.warn('library', e) }
     }
+    // personal details follow the account to every device (merged, never wiped by an empty device)
+    await syncProfile(sb, user.id).catch((e) => console.warn('profile', e))
     const mayPush = !!info.coachId || (await getSettings()).cloudBackupSelf === true
     const pushed = mayPush ? await pushOutbox(sb, user.id, { coach: info.role === 'coach' }) : 0
     let pulled = mayPush ? await pullOwnRecords(sb, user.id) : 0
@@ -401,4 +404,66 @@ export async function unreadMessages(sb: SupabaseClient, me: string): Promise<Re
   const out: Record<string, number> = {}
   for (const r of data as { trainee_id: string }[]) out[r.trainee_id] = (out[r.trainee_id] ?? 0) + 1
   return out
+}
+
+// ── profile (personal details): three-way merge so it follows the account and an empty device never wipes it ──
+type Prof = Record<string, unknown>
+const NESTED = new Set(['profile', 'goals'])
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/** empty = nothing real typed: missing, blank, {} / [], or just the app's default */
+export function isEmptyVal(v: unknown, def?: unknown): boolean {
+  if (v === undefined || v === null || v === '') return true
+  if (Array.isArray(v) && !v.length) return true
+  if (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v as object).length) return true
+  return def !== undefined && same(v, def)
+}
+/** merge one value: local edits win over an unchanged server value; an empty value never replaces a real one */
+function pick(local: unknown, server: unknown, base: unknown, hasBase: boolean, def: unknown): unknown {
+  const lEmpty = isEmptyVal(local, def), sEmpty = isEmptyVal(server, def)
+  if (lEmpty) return sEmpty ? local : server
+  if (sEmpty) return local
+  const localChanged = hasBase ? !same(local, base) : true
+  const serverChanged = hasBase ? !same(server, base) : true
+  if (localChanged && !serverChanged) return local
+  if (!localChanged) return server
+  return hasBase ? local : server // both changed: this device's edit wins; a brand-new device defers to the server
+}
+export function mergeProfile(local: Prof, server: Prof | null, base: Prof | null): Prof {
+  if (!server) return local
+  const out: Prof = {}
+  const hasBase = !!base
+  for (const k of PROFILE_KEYS) {
+    const def = (DEFAULT_SETTINGS as unknown as Prof)[k]
+    if (NESTED.has(k)) {
+      const l = (local[k] ?? {}) as Prof, sv = (server[k] ?? {}) as Prof, b = ((base ?? {})[k] ?? {}) as Prof
+      const m: Prof = {}
+      for (const sk of new Set([...Object.keys(l), ...Object.keys(sv)])) { const v = pick(l[sk], sv[sk], b[sk], hasBase, undefined); if (v !== undefined) m[sk] = v }
+      if (Object.keys(m).length || local[k] !== undefined) out[k] = m
+    } else {
+      const v = pick(local[k], server[k], (base ?? {})[k], hasBase, def)
+      if (v !== undefined) out[k] = v
+    }
+  }
+  return out
+}
+/** pull the server copy of my profile, merge with this device, save both sides. Returns true if anything changed here. */
+export async function syncProfile(sb: SupabaseClient, userId: string): Promise<boolean> {
+  const BASE = `venom.profile.base.${db.name}`
+  const { data, error } = await sb.from('trainee_records').select('data,deleted').eq('trainee_id', userId).eq('tbl', 'profile').eq('id', 'app').maybeSingle()
+  if (error) throw new Error(error.message)
+  const server = data && !(data as { deleted?: boolean }).deleted ? (data as { data: Prof }).data : null
+  let base: Prof | null = null
+  try { base = JSON.parse(localStorage.getItem(BASE) ?? 'null') } catch { base = null }
+  const local = pickProfile(await getSettings()) as Prof
+  const merged = mergeProfile(local, server, base)
+  const changedHere = !same(merged, local)
+  if (changedHere) { applying++; try { await saveSettings(merged as Partial<Settings>) } finally { applying-- } }
+  const nothingReal = PROFILE_KEYS.every((k) => isEmptyVal(merged[k], (DEFAULT_SETTINGS as unknown as Prof)[k]))
+  if (!same(merged, server) && !(nothingReal && !server)) {
+    const { error: e2 } = await sb.from('trainee_records').upsert({ trainee_id: userId, tbl: 'profile', id: 'app', data: strip(merged), deleted: false }, { onConflict: 'trainee_id,tbl,id' })
+    if (e2) throw new Error(e2.message)
+  }
+  localStorage.setItem(BASE, JSON.stringify(merged))
+  delete outbox['profile|app']; localStorage.setItem(OUTBOX, JSON.stringify(outbox))
+  return changedHere
 }
