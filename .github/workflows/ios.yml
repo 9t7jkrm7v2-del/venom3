@@ -75,7 +75,7 @@ jobs:
   # Pictures of the app as the simulator draws it, next to the same site and a plain page in Safari.
   screens:
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -84,19 +84,32 @@ jobs:
       - run: npm run build:ios
       - name: Open the app and take pictures
         run: |
+          # macOS has no "timeout" command: limit <seconds> <command>
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          say() { echo "$(date -u +%T) $*"; }
           ID=$(xcrun simctl list devices available | grep -m1 'iPhone 17e' | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$ID" &
+          say build
           xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build -quiet
-          xcrun simctl bootstatus "$ID" > /dev/null; sleep 60
+          for n in 1 2 3; do
+            say "boot $n"
+            limit 400 xcrun simctl bootstatus "$ID" -b > /dev/null && break
+            [ $n = 3 ] && { echo "::error::the simulator did not boot"; exit 1; }
+            limit 60 xcrun simctl shutdown "$ID" || true; killall -9 com.apple.CoreSimulator.CoreSimulatorService || true; sleep 5
+            limit 60 xcrun simctl erase "$ID" || true
+          done
+          say booted; sleep 60
           pic() {
-            xcrun simctl io "$ID" screenshot --type=png p.png > /dev/null 2>&1
+            say "picture $1"; rm -f p.png p.jpg
+            limit 90 xcrun simctl io "$ID" screenshot --type=png p.png > /dev/null 2>&1 || { say "no picture"; return 0; }
             sips -Z 900 -s format jpeg -s formatOptions 60 p.png --out p.jpg > /dev/null
             echo "SHOT $1 $(base64 -i p.jpg | tr -d '\n')"
           }
-          xcrun simctl openurl "$ID" https://example.com; sleep 60; pic a-plain-page
-          xcrun simctl openurl "$ID" https://9t7jkrm7v2-del.github.io/venom3/; sleep 90; pic b-site-in-safari
-          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$ID" com.vnm3.app; sleep 45; pic c-app-45s; sleep 90; pic d-app-135s
-          xcrun simctl terminate "$ID" com.vnm3.app
-          SIMCTL_CHILD_REST_TEST_SECONDS=600 xcrun simctl launch "$ID" com.vnm3.app; sleep 100; pic e-timers
-          xcrun simctl spawn "$ID" log show --last 6m --style compact --predicate 'process == "App" OR process CONTAINS "WebContent" OR process CONTAINS "WebKit.GPU"' 2>/dev/null | grep -iE "error|fail|crash|terminat|jetsam|console" | cut -c1-300 | tail -80
+          sim() { say "simctl $1"; limit 120 xcrun simctl "$@" || say "simctl $1 did not finish"; }
+          sim install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          sim launch "$ID" com.vnm3.app; sleep 45; pic a-app-45s; sleep 90; pic b-app-135s
+          sim terminate "$ID" com.vnm3.app
+          export SIMCTL_CHILD_REST_TEST_SECONDS=600
+          sim launch "$ID" com.vnm3.app; sleep 100; pic c-timers
+          sim openurl "$ID" https://example.com; sleep 60; pic d-plain-page
+          sim openurl "$ID" https://9t7jkrm7v2-del.github.io/venom3/; sleep 90; pic e-site-in-safari
+          limit 120 xcrun simctl spawn "$ID" log show --last 12m --style compact --predicate 'process == "App" OR process CONTAINS "WebContent" OR process CONTAINS "WebKit.GPU"' 2>/dev/null | grep -iE "error|fail|crash|terminat|jetsam|console" | cut -c1-300 | tail -80 || true
