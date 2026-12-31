@@ -59,6 +59,13 @@ describe('rest alerts scheduled on the phone', () => {
     vi.setSystemTime(Date.now() + 60000); timers.markFired('rest'); await a.idle(); expect(log.length).toBe(n)
     timers.clear('rest'); await a.idle(); expect(log.at(-1)).toBe('cancel')
   })
+  it('never cancels an alert just before planning it again', async () => {
+    timers.startCountdown('rest', 60000)
+    const { log, a } = start(); await a.idle()
+    timers.adjust('rest', 15000); await a.idle()
+    timers.startCountdown('rest', 90000); await a.idle()
+    expect(log).toEqual(['cancel', 'schedule', 'schedule', 'schedule']) // the one cancel is the idle manual timer
+  })
   it('sound off still alerts, silently', async () => {
     const { pending, a } = start({ sound: false, lang: 'he' })
     timers.startCountdown('rest', 60000); await a.idle()

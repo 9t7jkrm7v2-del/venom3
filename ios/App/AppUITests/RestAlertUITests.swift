@@ -33,6 +33,7 @@ final class RestAlertUITests: XCTestCase {
             top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
             let kept = alert.waitForExistence(timeout: 60)
             shot("4-notification-center")
+            app.activate(); sleep(15) // lets the app write down what the phone has planned or delivered
             XCTAssertTrue(kept, "no alert appeared after leaving the app")
         }
         shot("4-alert")

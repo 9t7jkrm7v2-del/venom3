@@ -15,6 +15,7 @@ const phone: Scheduler = {
       if (!warned) { warned = true; toast('כדי שהטיימר יתריע במסך נעול, אפשר התראות בהגדרות האייפון', 'err') }
       return
     }
+    await LocalNotifications.removeDeliveredNotificationsById({ ids: [n.id] }).catch(() => {}) // the previous rest's alert
     await LocalNotifications.schedule({ notifications: [{
       id: n.id, title: n.title, body: n.body, schedule: { at: n.at },
       ...(n.sound ? { sound: 'rest_end.wav' } : {}),
