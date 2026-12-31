@@ -49,12 +49,13 @@ jobs:
           done
           run_test() {
             rm -rf result.xcresult; xcrun simctl uninstall "$ID" com.vnm3.app || true
-            xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
-              -resultBundlePath result.xcresult test-without-building
+            ( set -o pipefail; xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
+              -resultBundlePath result.xcresult test-without-building | tee test.log )
           }
-          show_plan() { cat "$(xcrun simctl get_app_container "$ID" com.vnm3.app data)/Documents/rest-alert.log" | tail -15 || true; }
+          show_plan() { cat "$(xcrun simctl get_app_container "$ID" com.vnm3.app data)/Documents/rest-alert.log" | sed "s/^/PLAN /" || true; }
           # A freshly booted simulator can be too busy to start a test, so try once more when it has settled.
-          run_test || { show_plan; sleep 60; run_test || { show_plan; exit 1; }; }
+          # A missing alert is a real failure and is never retried.
+          run_test || { show_plan; if grep -q "no alert appeared" test.log; then exit 1; fi; sleep 60; run_test || { show_plan; exit 1; }; }
           show_plan
       - name: Screenshots
         if: always()

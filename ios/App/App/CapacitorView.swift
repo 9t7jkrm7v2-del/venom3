@@ -27,12 +27,15 @@ class MainViewController: CAPBridgeViewController {
         """
         // What the phone itself has planned, written to a file the test run can print.
         let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("rest-alert.log")
-        var lines = ""
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
-            let center = UNUserNotificationCenter.current()
+        var lines = "", last = ""
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            let center = UNUserNotificationCenter.current(), front = UIApplication.shared.applicationState == .active
             center.getNotificationSettings { s in center.getPendingNotificationRequests { p in center.getDeliveredNotifications { d in
-                let planned = p.map { "\($0.identifier) at \(String(describing: ($0.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()))" }
-                lines += "\(Date()) permission \(s.authorizationStatus.rawValue) planned \(planned) delivered \(d.map { $0.request.identifier })\n"
+                let planned = p.map { "\($0.identifier) after \(Int(($0.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval ?? -1))s" }
+                let now = "in front \(front) permission \(s.authorizationStatus.rawValue) planned \(planned) delivered \(d.map { $0.request.identifier })"
+                guard now != last else { return } // only the changes
+                last = now
+                lines += "\(Date()) \(now)\n"
                 try? lines.write(to: file, atomically: true, encoding: .utf8)
             } } }
         }
