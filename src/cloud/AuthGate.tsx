@@ -19,8 +19,9 @@ const codeOf = (v: string) => v.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0,
 
 export function GateShell({ children, sub }: { children: React.ReactNode; sub?: React.ReactNode }) {
   return createPortal(
-    <div className="fixed inset-0 z-[88] bg-void overflow-y-auto" dir="rtl">
-      <div className="gate-orb" aria-hidden />
+    <div className="fixed inset-0 z-[88] bg-void overflow-y-auto overflow-x-hidden overscroll-none" dir="rtl">
+      {/* the glow is wider than the phone: clipped here and kept still, otherwise the whole screen slides sideways */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden><div className="gate-orb" style={{ animation: 'none' }} /></div>
       <div className="relative min-h-full flex flex-col items-center justify-center px-6 py-10 max-w-md mx-auto text-center">
         <Logo size={84} />
         <div className="display text-3xl mt-4 text-white text-glow ltr">VENOM <span className="text-neon">3.0</span></div>
