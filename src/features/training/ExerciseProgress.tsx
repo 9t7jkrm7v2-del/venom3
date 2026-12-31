@@ -42,7 +42,7 @@ export default function ExerciseProgress() {
   return (
     <div>
       <PageHeader title={xn(name)} sub={t('התקדמות ושיאים', 'Progress & records')} action={<Button size="sm" variant="ghost" onClick={() => nav(-1)}>‹</Button>} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 desk-2">
         <Card title={t('אימון אחרון', 'Last session')}>
           <div className="text-xs text-mute mb-1">{last.date}</div>
           <div className="ltr text-lg font-bold">{last.sets.map((s) => `${unit.show(s.weight) ?? '—'}×${s.reps ?? '—'}`).join('  ·  ')}</div>

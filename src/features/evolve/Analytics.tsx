@@ -59,14 +59,14 @@ export default function Analytics() {
   return (
     <div>
       <PageHeader title="ANALYTICS" sub={`${range.from} → ${range.to}`} />
-      <div className="px-4 space-y-3">
-        <div className="flex gap-2 overflow-x-auto">
+      <div className="px-4 space-y-3 desk-2">
+        <div className="desk-full flex gap-2 overflow-x-auto">
           {([['week', t('השבוע', 'This week')], ['month', t('החודש', 'This month')], ['30', '30d'], ['90', '90d'], ['custom', t('מותאם', 'Custom')]] as const).map(([k, l]) => <Chip key={k} active={preset === k} onClick={() => setPreset(k)}>{l}</Chip>)}
           <Chip active={compare} onClick={() => setCompare(!compare)}>{t('השוואה לתקופה קודמת', 'vs previous period')}</Chip>
         </div>
-        {preset === 'custom' && <div className="grid grid-cols-2 gap-2"><input type="date" className="field" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /><input type="date" className="field" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></div>}
+        {preset === 'custom' && <div className="desk-full grid grid-cols-2 gap-2"><input type="date" className="field" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /><input type="date" className="field" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></div>}
         {(preset === 'week' || preset === 'month') && <ReportCard a={a} title={preset === 'week' ? t('דוח שבועי', 'Weekly report') : t('דוח חודשי', 'Monthly report')} />}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="desk-full grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 lg:gap-3">
           <KPI label={t('אימונים', 'Workouts')} v={fmt(a.workouts)} k="workouts" />
           <KPI label={t('השלמת תוכנית', 'Plan completion')} v={pctStr(a.completion)} k="completion" pct />
           <KPI label={t('סטי עבודה', 'Work sets')} v={fmt(a.workSets)} k="workSets" />
@@ -80,7 +80,7 @@ export default function Analytics() {
           <KPI label={t('צעדים ממוצע', 'Avg steps')} v={fmt(a.avgSteps)} k="avgSteps" />
           <KPI label={t('שינה ממוצע', 'Avg sleep')} v={fmt(a.avgSleep, 1)} k="avgSleep" d={1} u="h" />
         </div>
-        <p className="text-[11px] text-mute">{t('נתונים חסרים מוצגים כ-"—" ולא כאפס. ממוצעים מחושבים רק מימים שבהם הוזן מידע. ימים לא משובצים (כולל שבת) אינם נספרים כהחמצה.', 'Missing data shows as "—", never zero. Unscheduled days (incl. Shabbat) are never counted as missed.')}</p>
+        <p className="desk-full text-[11px] text-mute">{t('נתונים חסרים מוצגים כ-"—" ולא כאפס. ממוצעים מחושבים רק מימים שבהם הוזן מידע. ימים לא משובצים (כולל שבת) אינם נספרים כהחמצה.', 'Missing data shows as "—", never zero. Unscheduled days (incl. Shabbat) are never counted as missed.')}</p>
 
         <Card title={t('מגמת משקל', 'Weight trend')}><TrendChart data={weightChart} lines={[{ key: 'w', name: t('משקל', 'Weight'), color: '#6B6478' }, { key: 'avg', name: t('ממוצע 7', '7-day avg') }]} /></Card>
         <Card title={t('התקדמות בתרגיל', 'Exercise progress')} action={<Select value={exKey} onChange={setEx} options={data.exNames.map((n) => ({ value: n, label: n }))} className="!w-44 !py-1 text-sm ltr" />}>
@@ -109,6 +109,6 @@ export default function Analytics() {
       a.cardioSessions ? `${t('אירובי', 'Cardio')}: ${a.cardioSessions} ${t('פעמים', 'sessions')}, ${fmt(a.cardioMin)} min` : undefined,
       a.avgSleep !== undefined ? `${t('שינה ממוצעת', 'Avg sleep')}: ${fmt(a.avgSleep, 1)}h` : undefined,
     ].filter(Boolean)
-    return <Card title={title} className="border-venom/50"><ul className="text-sm space-y-1">{lines.map((l) => <li key={l}>• {l}</li>)}</ul><p className="text-[10px] text-mute mt-2">{t('נוצר אוטומטית מהנתונים שנשמרו בפועל בלבד.', 'Generated only from data actually saved.')}</p></Card>
+    return <Card title={title} className="desk-full border-venom/50"><ul className="text-sm space-y-1">{lines.map((l) => <li key={l}>• {l}</li>)}</ul><p className="text-[10px] text-mute mt-2">{t('נוצר אוטומטית מהנתונים שנשמרו בפועל בלבד.', 'Generated only from data actually saved.')}</p></Card>
   }
 }

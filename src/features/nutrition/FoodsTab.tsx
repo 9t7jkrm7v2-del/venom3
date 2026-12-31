@@ -28,7 +28,7 @@ export function FoodsTab() {
       {([['all', t('הכול', 'All')], ['meat', `${KOSHER_LABEL.meat.icon} ${KOSHER_LABEL.meat[lang]}`], ['dairy', `${KOSHER_LABEL.dairy.icon} ${KOSHER_LABEL.dairy[lang]}`], ['parve', `${KOSHER_LABEL.parve.icon} ${KOSHER_LABEL.parve[lang]}`]] as const).map(([k, l]) => <Chip key={k} active={kosher === k} onClick={() => setKosher(k)}>{l}</Chip>)}
     </div>
     {!list.length ? <Empty>{t('לא נמצאו מזונות. אפשר להוסיף לפי תווית המזון.', 'No foods found.')}</Empty> : (
-      <Card className="!p-2">{list.map((f) => (
+      <Card className="!p-2 lg:grid lg:grid-cols-2 lg:gap-x-6">{list.map((f) => (
         <button key={f.id} onClick={() => setEdit(f)} className="w-full flex justify-between gap-2 p-2.5 border-b border-line last:border-0 text-start">
           <span dir="auto">{f.favorite && '⭐ '}{f.name}{f.brand && <span className="text-xs text-mute"> · {f.brand}</span>}{f.nameEn && <span className="block text-[10px] text-mute ltr text-start">{f.nameEn}</span>}</span>
           <span className="text-xs text-mute num shrink-0 ltr">{KOSHER_LABEL[f.kosher].icon} {fmt(f.kcal)}kcal P{fmt(f.protein)} C{fmt(f.carbs)} F{fmt(f.fat)} /{f.basis === 'per100' ? '100g' : f.servingName || 'srv'}</span>

@@ -26,7 +26,7 @@ export default function CardioPage() {
   return (
     <div>
       <PageHeader title={t('אירובי ופעילות', 'Cardio & activity')} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 desk-2">
         <Card title={t('צעדים היום', 'Steps today')}>
           <div className="flex gap-2"><NumInput value={steps} onChange={(v) => patchDay(today, { steps: v })} decimals={false} /><span className="text-sm text-mute self-center shrink-0">/ {fmt(s.goals.steps)}</span></div>
         </Card>

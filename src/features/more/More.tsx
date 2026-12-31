@@ -12,7 +12,7 @@ export default function Tools() {
   return (
     <div>
       <PageHeader title={t('כלים', 'Tools')} />
-      <div className="px-4 grid grid-cols-2 gap-3">
+      <div className="px-4 grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {tools.map((x) => (
           <button key={x.to} onClick={() => nav(x.to)} className="card p-4 text-start min-h-[88px] active:scale-[.98] transition">
             <Icon name={x.icon} className="size-6 text-neon" />

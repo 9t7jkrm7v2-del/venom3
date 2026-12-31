@@ -15,11 +15,13 @@ import { Button, Ring, NumInput, Sheet, fmt, cx } from '../../components/ui'
 import { useTools } from '../more/tools'
 import { Icon } from '../../components/Icons'
 import { Avatar } from '../../components/Avatar'
+import { useDesktop } from '../../lib/useDesktop'
 import { useNow } from '../../lib/timers'
 import logo from '../../assets/logo.svg'
 import { useIsTrainee } from '../../db/role'
 import { isIOSApp } from '../../native/platform'
 
+const HomeKpis = lazy(() => import('../../cloud/CoachDesk').then((m) => ({ default: m.HomeKpis })))
 const HealthStepsCard = lazy(() => import('../../native/HealthStepsCard'))
 
 /**
@@ -34,6 +36,7 @@ export default function Home() {
   const unit = useUnit()
   const trainee = useIsTrainee()
   const tools = useTools()
+  const wide = useDesktop()
   const today = todayKey()
   const now = useNow()
   const [sheet, setSheet] = useState<null | 'steps' | 'weight'>(null)
@@ -89,9 +92,9 @@ export default function Home() {
     <div className="gate relative min-h-dvh overflow-x-clip">
       {/* ── HERO ─────────────────────────────── */}
       <div className="gate-orb" aria-hidden />
-      <section className="relative pt-[max(env(safe-area-inset-top),1rem)] px-5 pb-6">
+      <section className="relative pt-[max(env(safe-area-inset-top),1rem)] px-5 pb-6 lg:pt-4">
         <div className="gate-grid" aria-hidden />
-        <div className="relative z-10 flex items-center justify-between">
+        <div className="relative z-10 flex items-center justify-between lg:hidden">
           <div className="flex items-center gap-2">
             <img src={logo} alt="" className="size-7 rounded-lg animate-pulse-glow" />
             <span className="text-[11px] text-silver">{formatKey(today, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
@@ -100,10 +103,10 @@ export default function Home() {
           <button onClick={() => nav('/profile')} aria-label={t('פרופיל', 'Profile')}><Avatar size={34} /></button>
         </div>
 
-        <div className="relative z-10 mt-8 ltr select-none" aria-label="VENOM 3.0">
+        <div className="gate-hero relative z-10 mt-8 ltr select-none" aria-label="VENOM 3.0">
           <div className="gate-echo display" aria-hidden>VENOM</div>
           <h1 className="gate-title display">VENOM</h1>
-          <div className="flex items-end justify-between -mt-3">
+          <div className="flex items-end justify-between -mt-3 lg:flex-1 lg:flex-row-reverse lg:mt-0">
             <div className="text-[10px] tracking-[.45em] text-silver/80 pb-3">THE EVOLUTION<br />HAS BEGUN.</div>
             <div className="gate-ver display">3.0</div>
           </div>
@@ -141,6 +144,9 @@ export default function Home() {
           </button>
         )}
 
+        {wide && s.cloud?.role === 'coach' && <Suspense fallback={null}><HomeKpis /></Suspense>}
+        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 lg:items-start">
+        <div className="space-y-3 lg:space-y-4">
         {/* ── ATHLETE ─────────────────────────── */}
         <button onClick={() => nav('/profile')} className="gate-card w-full text-start p-4 animate-rise">
           <div className="flex items-center gap-3">
@@ -208,6 +214,8 @@ export default function Home() {
           </button>
         </div>
 
+        </div>
+        <div className="space-y-3 lg:space-y-4">
         {/* ── TODAY'S PLAN ────────────────────── */}
         <section className="gate-card p-4 animate-rise">
           <div className="flex items-center justify-between mb-3">
@@ -265,6 +273,9 @@ export default function Home() {
               </button>))}
           </div>
         </section>
+
+        </div>
+        </div>
 
         <div className="text-center text-[10px] tracking-[.6em] text-mute py-4 ltr">BUILT TO EVOLVE</div>
       </div>

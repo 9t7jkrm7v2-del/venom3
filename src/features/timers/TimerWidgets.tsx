@@ -78,7 +78,7 @@ export function MiniRestTimer() {
   const left = remainingMs(t, now)
   return (
     <button onClick={() => nav('/train/live')}
-      className={cx('no-print fixed bottom-[calc(env(safe-area-inset-bottom)+8.4rem)] end-3 z-40 card px-3 py-1.5 num ltr font-bold glow text-sm', left === 0 ? 'text-ok' : 'text-neon')}>
+      className={cx('no-print fixed bottom-[calc(env(safe-area-inset-bottom)+8.4rem)] end-3 lg:bottom-20 lg:end-6 z-40 card px-3 py-1.5 num ltr font-bold glow text-sm', left === 0 ? 'text-ok' : 'text-neon')}>
       ⏱ {fmtDuration(left)}
     </button>
   )
@@ -96,7 +96,7 @@ export function RestBar() {
   const done = left === 0
   const btn = 'size-11 grid place-items-center rounded-xl bg-surface-2 text-silver active:scale-95 transition'
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(env(safe-area-inset-bottom)+.6rem)] pointer-events-none animate-rise">
+    <div className="fixed inset-x-0 lg:start-62 bottom-0 z-40 px-3 pb-[calc(env(safe-area-inset-bottom)+.6rem)] pointer-events-none animate-rise">
       <div className="card glow pointer-events-auto max-w-xl mx-auto p-3 !bg-surface/95">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">

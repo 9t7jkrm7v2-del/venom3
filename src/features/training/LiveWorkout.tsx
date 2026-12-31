@@ -112,7 +112,7 @@ export default function LiveWorkout() {
   const openFinish = () => { setFinishNotes(session.notes ?? ''); setSheet('finish') }
 
   return (
-    <div className={cx('min-h-dvh', rest ? 'pb-40' : 'pb-10')}>
+    <div className={cx('min-h-dvh lg:max-w-4xl lg:mx-auto', rest ? 'pb-40' : 'pb-10')}>
       {/* header */}
       <header className="pt-safe px-4 pb-2 sticky top-0 z-20 bg-void/90 backdrop-blur border-b border-line">
         <div className="flex items-center justify-between gap-2">

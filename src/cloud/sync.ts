@@ -387,6 +387,13 @@ export async function sendMessage(sb: SupabaseClient, traineeId: string, senderI
 export async function markMessagesRead(sb: SupabaseClient, traineeId: string) {
   await sb.rpc('mark_messages_read', { p_trainee: traineeId }).then(() => {}, () => {})
 }
+/** coach: the newest message of each conversation (only my own conversations, enforced on the server) */
+export async function lastMessages(sb: SupabaseClient): Promise<Record<string, Message>> {
+  const { data, error } = await sb.from('messages').select('id,trainee_id,sender_id,body,created_at,read_at').order('created_at', { ascending: false }).limit(400)
+  const out: Record<string, Message> = {}
+  if (!error) for (const m of data as Message[]) out[m.trainee_id] ??= m
+  return out
+}
 /** unread messages from the other side, per conversation. null when the server does not have messages yet. */
 export async function unreadMessages(sb: SupabaseClient, me: string): Promise<Record<string, number> | null> {
   const { data, error } = await sb.from('messages').select('trainee_id').is('read_at', null).neq('sender_id', me).limit(1000)

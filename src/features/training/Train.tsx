@@ -52,15 +52,15 @@ export default function Train() {
     <div>
       <PageHeader title={t('אימונים', 'Training')} sub={current ? current.name : undefined}
         action={current && !trainee ? <Button size="sm" variant="soft" onClick={() => nav(`/train/program/${current.id}`)}><Icon name="edit" className="size-4 inline" /> {t('עריכה', 'Edit')}</Button> : undefined} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 desk-2">
         {tab === 'days' && (<>
           {current?.rotation && rIdx !== undefined && (
-            <button onClick={() => !trainee && setRotOpen(true)} className="w-full card p-3 flex items-center justify-between text-start">
+            <button onClick={() => !trainee && setRotOpen(true)} className="desk-full w-full card p-3 flex items-center justify-between text-start">
               <span className="text-sm">🔁 {t('סבב של', 'Rotation of')} {current.rotation.order.length} {t('ימים', 'days')} · {t('היום', 'Today')}: <b>{t('יום', 'Day')} {rIdx + 1}</b> — {current.days.find((d) => d.id === current.rotation!.order[rIdx])?.name}</span>
               {!trainee && <span className="text-xs text-neon">{t('שנה', 'Change')}</span>}
             </button>
           )}
-          {!current && (trainee ? <Empty>{t('המאמן עוד לא הגדיר לך תוכנית אימון.', 'Your coach has not set a plan yet.')}</Empty> : <Empty action={<div className="flex gap-2 justify-center flex-wrap"><Button onClick={() => setTab('programs')}>{t('בחירה מהתוכניות', 'Pick a plan')}</Button><Button variant="soft" onClick={() => nav('/more/import')}>{t('ייבוא', 'Import')}</Button></div>}>{t('אין תוכנית פעילה. בחר תוכנית מהמאגר שלך, בנה חדשה, או ייבא קובץ.', 'No active plan. Pick one, build one, or import a file.')}</Empty>)}
+          {!current && <div className="desk-full">{trainee ? <Empty>{t('המאמן עוד לא הגדיר לך תוכנית אימון.', 'Your coach has not set a plan yet.')}</Empty> : <Empty action={<div className="flex gap-2 justify-center flex-wrap"><Button onClick={() => setTab('programs')}>{t('בחירה מהתוכניות', 'Pick a plan')}</Button><Button variant="soft" onClick={() => nav('/more/import')}>{t('ייבוא', 'Import')}</Button></div>}>{t('אין תוכנית פעילה. בחר תוכנית מהמאגר שלך, בנה חדשה, או ייבא קובץ.', 'No active plan. Pick one, build one, or import a file.')}</Empty>}</div>}
           {current?.days.filter((d) => !d.isRest).map((d) => {
             const open = openDay === d.id
             const isToday = todayDay?.id === d.id
@@ -93,13 +93,13 @@ export default function Train() {
               </section>
             )
           })}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 desk-full lg:max-w-xl">
             <Button variant="soft" onClick={async () => { await startWorkout({ name: t('אימון חופשי', 'Free workout') }); nav('/train/live') }}>{t('אימון חופשי', 'Free workout')}</Button>
             {trainee ? <Button variant="soft" onClick={() => setTab('history')}>{t('היסטוריה', 'History')}</Button> : <Button variant="soft" onClick={() => setTab('programs')}>{t('כל התוכניות', 'All plans')}</Button>}
           </div>
-          {!trainee && <Button variant="outline" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית חדשה', 'Build a new plan')}</Button>}
+          {!trainee && <Button variant="outline" className="w-full desk-full lg:max-w-xl" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית חדשה', 'Build a new plan')}</Button>}
         </>)}
-        <div className="flex gap-2 overflow-x-auto pt-1">
+        <div className="desk-full lg:order-first flex gap-2 overflow-x-auto pt-1">
           <Chip active={tab === 'days'} onClick={() => setTab('days')}>{t('ימי אימון', 'Days')}</Chip>
           {!trainee && <Chip active={tab === 'programs'} onClick={() => setTab('programs')}>{t('תוכניות', 'Plans')}</Chip>}
           {!trainee && <Chip active={tab === 'library'} onClick={() => setTab('library')}>{t('מאגר תרגילים', 'Library')}</Chip>}
@@ -108,7 +108,7 @@ export default function Train() {
         </div>
 
         {tab === 'programs' && !trainee && (<>
-          <Button size="lg" className="w-full" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>
+          <Button size="lg" className="w-full desk-full lg:w-auto lg:justify-self-start" onClick={() => { setName(''); setNewOpen(true) }}>+ {t('בניית תוכנית', 'Build a plan')}</Button>
           {!active.length && <Empty action={<Button variant="soft" onClick={() => nav('/more/import')}>{t('ייבוא קובץ', 'Import a file')}</Button>}>{t('אין עדיין תוכניות. בנה אחת בכפתור למעלה, או ייבא קובץ.', 'No plans yet. Build one above or import a file.')}</Empty>}
           {active.map((p) => (
             <Card key={p.id} onClick={() => nav(`/train/program/${p.id}`)}>
@@ -141,7 +141,7 @@ export default function Train() {
           )}
         </>)}
 
-        {tab === 'library' && !trainee && <LibraryTab />}
+        {tab === 'library' && !trainee && <div className="desk-full space-y-3"><LibraryTab /></div>}
 
         {tab === 'history' && (
           sessions.length ? sessions.map((s) => {
@@ -160,7 +160,7 @@ export default function Train() {
         )}
 
         {tab === 'exercises' && (
-          exercises.length ? <Card>{exercises.map(([k, n]) => (
+          exercises.length ? <Card className="desk-full lg:grid lg:grid-cols-2 lg:gap-x-10">{exercises.map(([k, n]) => (
             <button key={k} onClick={() => nav(`/train/exercise/${encodeURIComponent(k)}`)} className="w-full flex items-center justify-between gap-3 py-3 border-b border-line last:border-0 text-start">
               <span className="min-w-0"><span className="block font-semibold truncate" dir="auto">{xn(n)}</span>
                 {best.get(k) && <span className="block text-[11px] text-mute num">{shortDate(best.get(k)!.date)}{isNum(estimate1RM(best.get(k)!.weight, best.get(k)!.reps)) && ` · 1RM ${t('משוער', 'est.')} ${fmt(unit.show(estimate1RM(best.get(k)!.weight, best.get(k)!.reps)), 0)} ${unit.label}`}</span>}</span>

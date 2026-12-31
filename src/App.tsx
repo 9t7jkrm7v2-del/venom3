@@ -5,7 +5,7 @@ import { LangCtx, useT } from './lib/i18n'
 import { useSettings } from './db/settings'
 import { db } from './db/db'
 import { Toaster, ConfirmHost } from './components/ui'
-import { TopBar, Dock } from './components/Shell'
+import { TopBar, Dock, SideNav } from './components/Shell'
 import { Splash } from './components/Splash'
 import { TimerWatcher, MiniRestTimer } from './features/timers/TimerWidgets'
 import { UpdatePrompt } from './components/UpdatePrompt'
@@ -14,6 +14,7 @@ import { LockScreen } from './components/LockScreen'
 import { Background } from './components/Background'
 import Home from './features/home/Home'
 import { useIsTrainee } from './db/role'
+import { useDesktop } from './lib/useDesktop'
 import { useCloudSync } from './cloud/useCloud'
 
 import { AuthGate } from './cloud/AuthGate'
@@ -50,6 +51,15 @@ const MessagesPage = lazy(() => import('./cloud/Chat'))
 const JoinPage = lazy(() => import('./cloud/JoinPage'))
 const TraineePage = lazy(() => import('./cloud/CoachPage').then((m) => ({ default: m.TraineePage })))
 
+const desk = () => import('./cloud/CoachDesk')
+const CoachBoard = lazy(() => desk().then((m) => ({ default: m.CoachBoard })))
+const CoachCheckins = lazy(() => desk().then((m) => ({ default: m.CoachCheckins })))
+const CoachMessages = lazy(() => desk().then((m) => ({ default: m.CoachMessages })))
+/** Coach screens made for a computer; on a phone the same work happens in CoachPage. */
+function Wide({ desktop, phone }: { desktop: React.ReactNode; phone: React.ReactNode }) {
+  return <>{useDesktop() ? desktop : phone}</>
+}
+
 /** Every page opens at the top (otherwise the scroll position of the previous page carries over). */
 function ScrollTop() {
   const { pathname } = useLocation()
@@ -64,7 +74,7 @@ function ActiveWorkoutBanner() {
   if (!active || loc.pathname.startsWith('/train/live')) return null
   return (<>
     <div className="h-16" aria-hidden />
-    <button onClick={() => nav('/train/live')} className="no-print fixed bottom-[calc(env(safe-area-inset-bottom)+4.6rem)] inset-x-3 z-30 card glow py-2.5 px-4 flex justify-between items-center text-sm max-w-3xl mx-auto">
+    <button onClick={() => nav('/train/live')} className="no-print fixed bottom-[calc(env(safe-area-inset-bottom)+4.6rem)] inset-x-3 z-30 card glow py-2.5 px-4 flex justify-between items-center text-sm max-w-3xl mx-auto lg:bottom-4 lg:start-[calc(15.5rem+1.5rem)] lg:end-6">
       <span>⚡ {t('אימון פעיל', 'Active workout')}: <b>{active.name}</b></span><span className="text-neon">{t('חזרה ←', 'Resume →')}</span>
     </button>
   </>)
@@ -91,8 +101,10 @@ export default function App() {
         <div className="symbiote-bg min-h-full" dir={s.lang === 'he' ? 'rtl' : 'ltr'}>
           <ScrollTop />
           <Background />
+          <SideNav />
+          <div className="lg:ps-62 print:ps-0">
           <TopBar />
-          <main className="relative z-10 max-w-3xl mx-auto pb-safe">
+          <main className="relative z-10 max-w-3xl mx-auto pb-safe lg:max-w-[2100px] lg:px-4 lg:pt-2">
             <Suspense fallback={<div className="p-10 text-center text-mute">…</div>}>
               <Routes>
                 <Route path="/" element={<Home />} />
@@ -123,7 +135,9 @@ export default function App() {
                 <Route path="/more/backup" element={<BackupPage />} />
                 <Route path="/more/settings" element={<SettingsPage />} />
                 <Route path="/more/tasks" element={<TasksPage />} />
-                <Route path="/coach" element={<CoachOnly to="/"><CoachPage /></CoachOnly>} />
+                <Route path="/coach" element={<CoachOnly to="/"><Wide desktop={<CoachBoard />} phone={<CoachPage />} /></CoachOnly>} />
+                <Route path="/coach/checkins" element={<CoachOnly to="/"><Wide desktop={<CoachCheckins />} phone={<Navigate to="/coach" replace />} /></CoachOnly>} />
+                <Route path="/coach/messages" element={<CoachOnly to="/"><Wide desktop={<CoachMessages />} phone={<Navigate to="/coach" replace />} /></CoachOnly>} />
                 <Route path="/coach/:id" element={<CoachOnly to="/"><TraineePage /></CoachOnly>} />
                 <Route path="/join/:token" element={<JoinPage />} />
                 <Route path="/legal/:which" element={<Legal />} />
@@ -131,6 +145,7 @@ export default function App() {
               </Routes>
             </Suspense>
           </main>
+          </div>
           <ActiveWorkoutBanner />
           <MiniRestTimer />
           <Dock />

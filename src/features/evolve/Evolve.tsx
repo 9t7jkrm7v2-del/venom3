@@ -41,7 +41,7 @@ export default function Evolve() {
       <div className="px-4 pb-3">
         <section className="card p-4 flex items-center gap-4">
           <button onClick={() => nav('/profile')} aria-label={t('פרופיל', 'Profile')}><Avatar size={76} /></button>
-          <div className="flex-1 grid grid-cols-2 gap-x-3 gap-y-3">
+          <div className="flex-1 grid grid-cols-2 lg:grid-cols-5 gap-x-3 gap-y-3">
             {([
               [t('משקל נוכחי', 'Current'), fmt(unit.show(cur), 1), isNum(cur) ? unit.label : '', true],
               [t('משקל יעד', 'Target'), fmt(unit.show(s.profile.targetWeightKg), 1), isNum(s.profile.targetWeightKg) ? unit.label : '', false],
@@ -62,8 +62,8 @@ export default function Evolve() {
         <Chip active={tab === 'photos'} onClick={() => setTab('photos')}>{t('תמונות והשוואה', 'Photos & compare')}</Chip>
       </div>
       <div className="px-4 space-y-3">
-        {tab === 'weight' && <WeightTab />}
-        {tab === 'measure' && <MeasureTab />}
+        {tab === 'weight' && <div className="space-y-3 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-4 lg:space-y-0 lg:items-start"><WeightTab /></div>}
+        {tab === 'measure' && <div className="space-y-3 desk-2"><MeasureTab /></div>}
         {tab === 'photos' && <PhotosTab />}
       </div>
     </div>

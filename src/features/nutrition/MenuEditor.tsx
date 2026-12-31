@@ -50,8 +50,8 @@ export default function MenuEditor() {
   return (
     <div>
       <PageHeader title={p.name || t('תפריט', 'Menu')} action={<Button size="sm" variant="ghost" onClick={() => { if (latest.current) void db.mealPlans.put(latest.current); nav('/fuel') }}>{t('סיום', 'Done')}</Button>} />
-      <div className="px-4 space-y-3">
-        <Card>
+      <div className="px-4 space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-4 lg:space-y-0 lg:items-start">
+        <Card className="lg:col-start-2 lg:sticky lg:top-16">
           <Field label={t('שם התפריט', 'Menu name')}><TextInput value={p.name} onChange={(v) => up((x) => ({ ...x, name: v }))} /></Field>
           <div className="grid grid-cols-4 gap-2 mt-3">
             {(['kcal', 'protein', 'carbs', 'fat'] as const).map((k) => (
@@ -62,6 +62,7 @@ export default function MenuEditor() {
             {isNum(diff(tot.kcal, p.kcal)) && <span className={cx('ms-2', Math.abs(diff(tot.kcal, p.kcal)!) > 50 ? 'text-warn' : 'text-ok')}>({diff(tot.kcal, p.kcal)! > 0 ? '+' : ''}{fmt(diff(tot.kcal, p.kcal))})</span>}</div>
           <Field label={t('הערות מהמאמן', 'Coach notes')} className="mt-3"><TextArea value={p.coachNotes} onChange={(v) => up((x) => ({ ...x, coachNotes: v }))} dir="auto" /></Field>
         </Card>
+        <div className="space-y-3 lg:col-start-1 lg:row-start-1">
         <SortableList items={p.meals} onReorder={(meals) => up((x) => ({ ...x, meals }))} render={(m, h) => {
           const mt = planTotals({ ...p, meals: [m] }); const k = itemKosher(m.items)
           const eaten = !!day?.completedMeals?.includes(m.id)
@@ -107,6 +108,7 @@ export default function MenuEditor() {
           <Button variant="outline" className="flex-1" onClick={() => up((x) => ({ ...x, archived: !x.archived }))}>{p.archived ? t('הוצא מארכיון', 'Unarchive') : t('לארכיון', 'Archive')}</Button>
         </div>
         <Button variant="danger" className="w-full" onClick={async () => { if (await confirmAsk(t('למחוק את התפריט לצמיתות? יומן האכילה לא יימחק.', 'Delete menu? Food log stays.'), t('מחק', 'Delete'))) { clearTimeout(timer.current); latest.current = null; await db.mealPlans.delete(p.id); nav('/fuel') } }}>{t('מחק תפריט', 'Delete menu')}</Button>
+        </div>
       </div>
       <Sheet open={!!swap} onClose={() => setSwap(null)} title={t('תחלופות', 'Swaps')}>
         {swap && <SwapPanel item={swap.item}

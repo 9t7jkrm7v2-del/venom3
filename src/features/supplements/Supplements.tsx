@@ -25,14 +25,14 @@ export default function Supplements() {
   return (
     <div>
       <PageHeader title={t('תוספים', 'Supplements')} sub={t('תיעוד ותזכורת בלבד — לא המלצה על מינונים', 'Tracking only — no dosing advice')} action={trainee ? undefined : <Button size="sm" onClick={() => setEdit({ id: uid(), name: '', slot: 'morning', active: true, order: supps.length })}>+</Button>} />
-      <div className="px-4 space-y-3">
-        <div className="flex items-center justify-between">
+      <div className="px-4 space-y-3 desk-2">
+        <div className="desk-full flex items-center justify-between">
           <Button size="sm" variant="ghost" onClick={() => setDate(addDays(date, -1))}>{lang === 'he' ? '→' : '←'}</Button>
           <div className="font-bold">{formatKey(date, lang)}</div>
           <Button size="sm" variant="ghost" disabled={date >= todayKey()} onClick={() => setDate(addDays(date, 1))}>{lang === 'he' ? '←' : '→'}</Button>
         </div>
         {activeS.length > 0 && (
-          <section className="card p-4 flex items-center gap-4">
+          <section className="desk-full card p-4 flex items-center gap-4">
             <Ring value={pct ?? 0} max={100} size={76} stroke={8}><div className="font-black num">{pct}%</div></Ring>
             <div><div className="text-xs text-mute font-semibold tracking-wider uppercase">{t('נלקח היום', 'Taken today')}</div><div className="text-lg font-bold num">{takenN}/{activeS.length}</div></div>
           </section>
