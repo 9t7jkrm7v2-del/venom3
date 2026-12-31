@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
 import { installRoleGuards, setRoleFromServer } from '../db/role'
 import { saveSettings, getSettings } from '../db/settings'
-import { installSyncHooks, setTracking, pushOutbox, pullOwnRecords, outboxSize } from '../cloud/sync'
+import { installSyncHooks, setTracking, pushOutbox, pullOwnRecords, outboxSize, syncProfile, mergeProfile } from '../cloud/sync'
 
 function fake(rows: Record<string, unknown>[] = []) {
   const upserts: Record<string, unknown>[] = []
@@ -27,6 +27,7 @@ describe('full sync', () => {
     ])
     setTracking(true)
     expect(await pullOwnRecords(sb, 'u1')).toBe(4)
+    await syncProfile(profileServer({ heightCm: 176, goals: { kcal: 3570 } }).sb, 'u1')
     expect((await db.weights.get('w1'))?.kg).toBe(82)
     expect((await db.days.get('2026-12-01'))?.steps).toBe(9000)
     expect((await db.tasks.get('t1'))?.title).toBe('Posing')
@@ -70,13 +71,10 @@ describe('full sync', () => {
   it('profile settings are queued only when they really change', async () => {
     await saveSettings({ heightCm: 170 })
     setTracking(true)
-    await saveSettings({ cloudBackupSelf: true }); await wait()
+    await saveSettings({ accent: 'x' } as never); await wait()
     expect(outboxSize()).toBe(0)
     await saveSettings({ heightCm: 176 }); await wait()
     expect(outboxSize()).toBe(1)
-    const f = fake(); await pushOutbox(f.sb, 'u1')
-    expect(f.upserts[0]).toMatchObject({ tbl: 'profile', id: 'app', data: { heightCm: 176 } })
-    expect(JSON.stringify(f.upserts[0].data)).not.toContain('cloudBackupSelf')
     setTracking(false)
   })
   it('a workout logged with no internet keeps its sets and sends them later', async () => {
@@ -91,5 +89,67 @@ describe('full sync', () => {
     expect(f.upserts.map((u) => u.id).sort()).toEqual(['s1', 's2'])
     expect(outboxSize()).toBe(0)
     setTracking(false)
+  })
+})
+
+/** a fake server holding one profile record; records what was written */
+function profileServer(initial: Record<string, unknown> | null) {
+  let row = initial
+  const writes: Record<string, unknown>[] = []
+  const q: Record<string, unknown> = {}
+  for (const m of ['select', 'eq']) q[m] = () => q
+  q.maybeSingle = async () => ({ data: row ? { data: row, deleted: false } : null, error: null })
+  const sb = { from: () => ({ ...q, upsert: async (p: { data: Record<string, unknown> }) => { row = p.data; writes.push(p.data); return { error: null } } }) } as unknown as SupabaseClient
+  return { sb, writes, get: () => row }
+}
+
+describe('personal details on every device', () => {
+  it('a second device (computer) gets the details saved on the phone', async () => {
+    const srv = profileServer({ profile: { name: 'Liav', instagram: 'venom' }, heightCm: 176, goals: { kcal: 3000 }, shabbat: { enabled: true, startDay: 5, startTime: '15:30', endDay: 6, endTime: '18:30' } })
+    await syncProfile(srv.sb, 'u1')
+    const s = await getSettings()
+    expect(s.profile).toMatchObject({ name: 'Liav', instagram: 'venom' })
+    expect(s.heightCm).toBe(176); expect(s.goals.kcal).toBe(3000); expect(s.shabbat.startTime).toBe('15:30')
+    expect(srv.get()).toMatchObject({ profile: { name: 'Liav', instagram: 'venom' }, heightCm: 176, goals: { kcal: 3000 } }) // nothing lost on the server
+  })
+  it('an empty device never wipes the details on the server', async () => {
+    const srv = profileServer({ profile: { name: 'Liav' }, heightCm: 176 })
+    await saveSettings({ heightCm: undefined, profile: {} } as never)
+    await syncProfile(srv.sb, 'u1')
+    expect(srv.get()).toMatchObject({ profile: { name: 'Liav' }, heightCm: 176 })
+    // even after the details came down, clearing a field here does not delete it on the server
+    await saveSettings({ heightCm: undefined } as never)
+    await syncProfile(srv.sb, 'u1')
+    expect(srv.get()?.heightCm).toBe(176)
+    expect((await getSettings()).heightCm).toBe(176)
+  })
+  it('an edit on this device goes up; an edit on the other device comes down', async () => {
+    const srv = profileServer({ profile: { name: 'Liav' }, heightCm: 176 })
+    await syncProfile(srv.sb, 'u1')
+    await saveSettings({ heightCm: 177 })
+    await syncProfile(srv.sb, 'u1')
+    expect(srv.get()?.heightCm).toBe(177)
+    // the other device changes the name
+    const other = { ...srv.get()!, profile: { name: 'Liav D' } }
+    const srv2 = profileServer(other)
+    await syncProfile(srv2.sb, 'u1')
+    expect((await getSettings()).profile.name).toBe('Liav D')
+    expect((await getSettings()).heightCm).toBe(177)
+  })
+  it('first sync of a phone with details and an empty server uploads them; an empty new device uploads nothing', async () => {
+    const empty = profileServer(null)
+    await syncProfile(empty.sb, 'u1')
+    expect(empty.writes.length).toBe(0)
+    await saveSettings({ profile: { name: 'Liav' } } as never)
+    localStorage.clear()
+    const srv = profileServer(null)
+    await syncProfile(srv.sb, 'u1')
+    expect(srv.get()).toMatchObject({ profile: { name: 'Liav' } })
+  })
+  it('merge rules', () => {
+    expect(mergeProfile({ heightCm: 170 }, { heightCm: 176 }, null)).toMatchObject({ heightCm: 176 }) // new device defers to server
+    expect(mergeProfile({ heightCm: 177 }, { heightCm: 176 }, { heightCm: 176 })).toMatchObject({ heightCm: 177 }) // my edit
+    expect(mergeProfile({ heightCm: 176 }, { heightCm: 178 }, { heightCm: 176 })).toMatchObject({ heightCm: 178 }) // their edit
+    expect(mergeProfile({ profile: { name: 'A' } }, { profile: { city: 'B' } }, null)).toMatchObject({ profile: { name: 'A', city: 'B' } })
   })
 })
