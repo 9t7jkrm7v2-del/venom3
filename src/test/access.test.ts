@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { accessState } from '../lib/access'
+import { accessState, openWhenLocked } from '../lib/access'
 import type { Settings } from '../db/types'
 
 const base = { role: 'trainee', cloud: { userId: 't', role: 'trainee', coachId: 'c' } } as unknown as Settings
@@ -20,6 +20,10 @@ describe('paid access lock', () => {
   })
   it('server says locked: locked', () => {
     expect(accessState({ ...base, access: { ok: false, until: null, serverNow: 0, checkedAt: 0 } }).locked).toBe(true)
+  })
+  it('closes everything the coach provides, keeps own data open', () => {
+    for (const p of ['/', '/train', '/train/live', '/train/program/x', '/fuel', '/fuel/menu/1', '/supplements', '/more/checkin', '/something-new']) expect(openWhenLocked(p), p).toBe(false)
+    for (const p of ['/body', '/evolve/analytics', '/schedule', '/train/session/1', '/more/backup', '/more/settings', '/profile', '/legal/privacy']) expect(openWhenLocked(p), p).toBe(true)
   })
   it('coach and unlinked users are never locked', () => {
     const access = { ok: false, until: null, serverNow: 0, checkedAt: 0 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
@@ -18,6 +18,9 @@ import { Avatar } from '../../components/Avatar'
 import { useNow } from '../../lib/timers'
 import logo from '../../assets/logo.svg'
 import { useIsTrainee } from '../../db/role'
+import { isIOSApp } from '../../native/platform'
+
+const HealthStepsCard = lazy(() => import('../../native/HealthStepsCard'))
 
 /**
  * Cover page ("עמוד שער"). Everything shown comes from the user's own data;
@@ -269,6 +272,7 @@ export default function Home() {
       <Sheet open={sheet === 'steps'} onClose={() => setSheet(null)} title={t('צעדים היום', 'Steps today')}>
         <NumInput value={val} onChange={setVal} decimals={false} autoFocus className="!text-2xl !py-4" />
         <Button size="lg" className="w-full mt-3" onClick={async () => { await patchDay(today, { steps: val }); setSheet(null) }}>{t('שמור', 'Save')}</Button>
+        {isIOSApp() && <Suspense><HealthStepsCard onDone={() => setSheet(null)} /></Suspense>}
       </Sheet>
       <Sheet open={sheet === 'weight'} onClose={() => setSheet(null)} title={`${t('שקילת בוקר', 'Morning weigh-in')} (${unit.label})`}>
         <NumInput value={val} onChange={setVal} autoFocus className="!text-3xl !py-4 font-black" />

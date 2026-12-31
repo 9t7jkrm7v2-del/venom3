@@ -12,9 +12,11 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
+        globIgnores: ['{privacy,terms,support}.html'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,mjs}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\/(privacy|terms|support)\.html$/], // public pages for the App Store, not the app
         importScripts: ['push-sw.js'],
       },
       manifest: {

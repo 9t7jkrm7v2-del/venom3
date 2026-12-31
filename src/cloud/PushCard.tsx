@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useT } from '../lib/i18n'
 import { Button, Toggle, toast } from '../components/ui'
 import { cloud } from './client'
+import { isNative } from '../native/platform'
 import { pushSupported, needsHomeScreen, enablePush, disablePush, savePushPrefs, myPushPrefs, DEFAULT_PREFS, type PushPrefs } from './push'
 
 /** Turn push notifications on/off for this phone and pick what to get. */
@@ -10,7 +11,7 @@ export function PushCard({ userId, role, linked }: { userId: string; role: 'coac
   const [prefs, setPrefs] = useState<PushPrefs | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (pushSupported()) void cloud().then((sb) => myPushPrefs(sb, userId)).then(setPrefs).catch(() => setPrefs(null)); else setPrefs(null) }, [userId])
-  if (role === 'trainee' && !linked) return null
+  if (isNative() || (role === 'trainee' && !linked)) return null // the store app has no web push yet
   const run = async (f: () => Promise<void>) => { setBusy(true); try { await f() } catch (e) { toast((e as Error).message, 'err') } setBusy(false) }
   const set = (k: keyof PushPrefs, v: boolean) => run(async () => { const p = { ...(prefs ?? DEFAULT_PREFS), [k]: v }; await savePushPrefs(await cloud(), userId, p); setPrefs(p) })
   return (

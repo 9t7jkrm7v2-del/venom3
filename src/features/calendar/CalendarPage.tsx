@@ -6,6 +6,7 @@ import type { CalEvent, EventType } from '../../db/types'
 import { uid } from '../../lib/id'
 import { useT, WEEKDAYS_HE, WEEKDAYS_EN } from '../../lib/i18n'
 import { useSettings } from '../../db/settings'
+import { accessState } from '../../lib/access'
 import { todayKey, addDays, weekStart, monthStart, monthEnd, rangeKeys, weekdayOfKey, formatKey } from '../../lib/dates'
 import { PageHeader, Card, Button, Sheet, TextInput, Field, Select, TextArea, Chip, Toggle, confirmAsk, cx } from '../../components/ui'
 
@@ -19,6 +20,7 @@ export default function CalendarPage() {
   const [anchor, setAnchor] = useState(todayKey())
   const [edit, setEdit] = useState<CalEvent | null>(null)
   const range = view === 'day' ? { from: anchor, to: anchor } : view === 'week' ? { from: weekStart(anchor), to: addDays(weekStart(anchor), 6) } : { from: weekStart(monthStart(anchor)), to: addDays(weekStart(monthEnd(anchor)), 6) }
+  const locked = accessState(s).locked // coaching ended: the coach's plan and menus are not shown
   const items = useLiveQuery(async () => {
     const b = { from: range.from, to: range.to }
     const [events, programs, sessions, days, plans, cardio, meas, photos, comps, checkins] = await Promise.all([
@@ -30,22 +32,22 @@ export default function CalendarPage() {
     const out: Item[] = []
     for (const d of rangeKeys(b.from, b.to)) {
       // the workout planned for this date, from the active plan's rotation (or its weekly map)
-      const day = dayFor(pickProgram(programs, s.activeProgramId, d), d)
+      const day = locked ? undefined : dayFor(pickProgram(programs, s.activeProgramId, d), d)
       const sess = sessions.filter((x) => x.date === d && x.status === 'done')
       if (sess.length) sess.forEach((x) => out.push({ key: x.id, date: d, type: 'training', title: x.name, done: true }))
       else if (day) out.push({ key: `p${d}`, date: d, type: day.isRest ? 'rest' : 'training', title: day.name })
       const dm = days.find((x) => x.date === d)
       const menu = plans.find((p) => p.id === dm?.mealPlanId)
-      if (menu) out.push({ key: `m${d}`, date: d, type: 'menu', title: menu.name })
+      if (menu && !locked) out.push({ key: `m${d}`, date: d, type: 'menu', title: menu.name })
       cardio.filter((c) => c.date === d).forEach((c) => out.push({ key: c.id, date: d, type: 'cardio', title: `${c.type} ${c.minutes ?? ''}′`, done: true }))
-      if (weekdayOfKey(d) === s.checkInWeekday) out.push({ key: `c${d}`, date: d, type: 'checkin', title: 'Check-in', done: checkins.some((c) => c.date === d && c.status === 'sent') })
+      if (!locked && weekdayOfKey(d) === s.checkInWeekday) out.push({ key: `c${d}`, date: d, type: 'checkin', title: 'Check-in', done: checkins.some((c) => c.date === d && c.status === 'sent') })
       if (meas.some((m) => m.date === d)) out.push({ key: `me${d}`, date: d, type: 'measure', title: t('מדידות', 'Measurements'), done: true })
       if (photos.some((p) => p.date === d && !['meal', 'background', 'avatar'].includes(p.category))) out.push({ key: `ph${d}`, date: d, type: 'photos', title: t('תמונות', 'Photos'), done: true })
       comps.filter((c) => c.date === d).forEach((c) => out.push({ key: c.id, date: d, type: 'competition', title: c.name }))
     }
     events.forEach((e) => out.push({ key: e.id, date: e.date, type: e.type, title: `${e.time ? e.time + ' ' : ''}${e.title}`, done: e.done, event: e }))
     return out
-  }, [range.from, range.to, s.checkInWeekday, s.activeProgramId]) ?? []
+  }, [range.from, range.to, s.checkInWeekday, s.activeProgramId, locked]) ?? []
   const wd = lang === 'he' ? WEEKDAYS_HE : WEEKDAYS_EN
   const step = (n: number) => setAnchor(view === 'day' ? addDays(anchor, n) : view === 'week' ? addDays(anchor, 7 * n) : (() => { const d = new Date(anchor + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10) })())
   const ItemRow = ({ i, compact }: { i: Item; compact?: boolean }) => (

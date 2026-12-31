@@ -1,0 +1,102 @@
+name: iPhone app check
+on:
+  push:
+    branches: [claude/project-thread-ghoonr]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # The Intel machines are the ones GitHub actually has free.
+  iphone:
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: Newest Xcode on this machine
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|rc' | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
+      - run: npm ci
+      - run: npm run build:ios
+      # Release archive for a real iPhone: proves it compiles with the SDK the App Store needs.
+      - run: ios/archive.sh "$PWD/build/App.xcarchive"
+      - name: What ended up inside the app
+        run: |
+          A=build/App.xcarchive/Products/Applications/App.app
+          ls -la "$A"; du -sh "$A"; plutil -p "$A/Info.plist"; plutil -lint "$A/PrivacyInfo.xcprivacy"
+          test -f "$A/rest_end.wav" && test -f "$A/he.lproj/InfoPlist.strings"
+      # Starts a timer in the simulator, leaves the app and waits for the phone's own alert.
+      - name: Rest alert on a simulator
+        if: success() || failure()
+        timeout-minutes: 50
+        run: |
+          xcrun simctl list devices available | grep iPhone
+          ID=$(xcrun simctl list devices available | grep -m1 'iPhone 17e' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build-for-testing -quiet
+          # The simulator sometimes hangs while booting: give it 5 minutes, then wipe it and try again.
+          for n in 1 2 3; do
+            xcrun simctl bootstatus "$ID" -b & P=$!
+            for _ in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 5; done
+            if ! kill -0 $P 2>/dev/null; then wait $P && break; fi
+            kill $P 2>/dev/null || true
+            [ $n = 3 ] && { echo "::error::the simulator did not boot"; exit 1; }
+            xcrun simctl shutdown "$ID" || true; killall -9 com.apple.CoreSimulator.CoreSimulatorService || true; sleep 5
+            xcrun simctl erase "$ID" || true
+          done
+          run_test() {
+            rm -rf result.xcresult; xcrun simctl uninstall "$ID" com.vnm3.app || true
+            xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
+              -resultBundlePath result.xcresult test-without-building
+          }
+          # A freshly booted simulator can be too busy to start a test, so try once more when it has settled.
+          run_test || { sleep 60; run_test; }
+      - name: Screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+          # Small copies in the log, so they can be viewed without downloading the artifact.
+          python3 - <<'PY'
+          import base64, json, subprocess
+          for t in json.load(open('shots/manifest.json')):
+              for a in t['attachments']:
+                  n = a.get('suggestedHumanReadableName', '')
+                  if not n[:2] in ('0-', '1-', '2-', '3-', '4-'): continue
+                  subprocess.run(['sips', '-Z', '900', '-s', 'format', 'jpeg', '-s', 'formatOptions', '60', 'shots/' + a['exportedFileName'], '--out', 'small.jpg'], capture_output=True)
+                  print('SHOT', n, base64.b64encode(open('small.jpg', 'rb').read()).decode())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rest-alert, path: shots }
+
+  # Pictures of the app as the simulator draws it, next to the same site and a plain page in Safari.
+  screens:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build:ios
+      - name: Open the app and take pictures
+        run: |
+          ID=$(xcrun simctl list devices available | grep -m1 'iPhone 17e' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ID" &
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build -quiet
+          xcrun simctl bootstatus "$ID" > /dev/null; sleep 60
+          pic() {
+            xcrun simctl io "$ID" screenshot --type=png p.png > /dev/null 2>&1
+            sips -Z 900 -s format jpeg -s formatOptions 60 p.png --out p.jpg > /dev/null
+            echo "SHOT $1 $(base64 -i p.jpg | tr -d '\n')"
+          }
+          xcrun simctl openurl "$ID" https://example.com; sleep 60; pic a-plain-page
+          xcrun simctl openurl "$ID" https://9t7jkrm7v2-del.github.io/venom3/; sleep 90; pic b-site-in-safari
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$ID" com.vnm3.app; sleep 45; pic c-app-45s; sleep 90; pic d-app-135s
+          xcrun simctl terminate "$ID" com.vnm3.app
+          SIMCTL_CHILD_REST_TEST_SECONDS=600 xcrun simctl launch "$ID" com.vnm3.app; sleep 100; pic e-timers
+          xcrun simctl spawn "$ID" log show --last 6m --style compact --predicate 'process == "App" OR process CONTAINS "WebContent" OR process CONTAINS "WebKit.GPU"' 2>/dev/null | grep -iE "error|fail|crash|terminat|jetsam|console" | cut -c1-300 | tail -80

@@ -1,4 +1,6 @@
-import { useIsTrainee } from '../../db/role'
+import { useIsTrainee, LOCKED_TABLES } from '../../db/role'
+import { accessState } from '../../lib/access'
+import { useSettings } from '../../db/settings'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, TABLE_NAMES, type TableName } from '../../db/db'
@@ -10,6 +12,7 @@ import { PageHeader, Card, Button, Toggle, Select, confirmAsk, toast } from '../
 export default function BackupPage() {
   const { t } = useT()
   const trainee = useIsTrainee()
+  const locked = accessState(useSettings()).locked
   const [photos, setPhotos] = useState(true)
   const [table, setTable] = useState<TableName>('weights')
   const [pending, setPending] = useState<Backup | null>(null)
@@ -49,7 +52,7 @@ export default function BackupPage() {
         <Card title={t('ייצוא CSV (לאקסל)', 'CSV export (Excel)')}>
           <Button variant="soft" className="w-full" onClick={async () => download(`venom3-sets-${todayKey()}.csv`, await setsCSV(), 'text/csv')}>{t('כל הסטים באימונים', 'All workout sets')}</Button>
           <div className="flex gap-2 mt-2">
-            <Select value={table} onChange={setTable} options={TABLE_NAMES.filter((n) => n !== 'photos' && n !== 'settings').map((n) => ({ value: n, label: `${n} (${counts[n] ?? 0})` }))} />
+            <Select value={table} onChange={setTable} options={TABLE_NAMES.filter((n) => n !== 'photos' && n !== 'settings' && !(locked && (LOCKED_TABLES as readonly string[]).includes(n))).map((n) => ({ value: n, label: `${n} (${counts[n] ?? 0})` }))} />
             <Button variant="soft" onClick={async () => download(`venom3-${table}-${todayKey()}.csv`, await tableToCSV(table), 'text/csv')}>CSV</Button>
           </div>
         </Card>
