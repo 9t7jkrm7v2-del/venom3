@@ -12,12 +12,12 @@ jobs:
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      TEAM_ID: HD82W54K87 # not a secret: it is part of every signed app
     steps:
-      - name: All four secrets are there
+      - name: All three secrets are there
         env: { KEY: '${{ secrets.ASC_KEY_P8 }}' }
         run: |
-          for v in ASC_KEY_ID ASC_ISSUER_ID TEAM_ID KEY; do [ -n "${!v}" ] || { echo "::error::missing secret for $v"; exit 1; }; done
+          for v in ASC_KEY_ID ASC_ISSUER_ID KEY; do [ -n "${!v}" ] || { echo "::error::missing secret for $v"; exit 1; }; done
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
