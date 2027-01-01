@@ -49,11 +49,14 @@ jobs:
           done
           run_test() {
             rm -rf result.xcresult; xcrun simctl uninstall "$ID" com.vnm3.app || true
-            xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
-              -resultBundlePath result.xcresult test-without-building
+            ( set -o pipefail; xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" \
+              -resultBundlePath result.xcresult test-without-building | tee test.log )
           }
+          show_plan() { cat "$(xcrun simctl get_app_container "$ID" com.vnm3.app data)/Documents/rest-alert.log" | sed "s/^/PLAN /" || true; }
           # A freshly booted simulator can be too busy to start a test, so try once more when it has settled.
-          run_test || { sleep 60; run_test; }
+          # A missing alert is a real failure and is never retried.
+          run_test || { show_plan; if grep -q "no alert appeared" test.log; then exit 1; fi; sleep 60; run_test || { show_plan; exit 1; }; }
+          show_plan
       - name: Screenshots
         if: always()
         run: |
@@ -71,32 +74,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: rest-alert, path: shots }
-
-  # Pictures of the app as the simulator draws it, next to the same site and a plain page in Safari.
-  screens:
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run build:ios
-      - name: Open the app and take pictures
-        run: |
-          ID=$(xcrun simctl list devices available | grep -m1 'iPhone 17e' | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$ID" &
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath build -destination "id=$ID" build -quiet
-          xcrun simctl bootstatus "$ID" > /dev/null; sleep 60
-          pic() {
-            xcrun simctl io "$ID" screenshot --type=png p.png > /dev/null 2>&1
-            sips -Z 900 -s format jpeg -s formatOptions 60 p.png --out p.jpg > /dev/null
-            echo "SHOT $1 $(base64 -i p.jpg | tr -d '\n')"
-          }
-          xcrun simctl openurl "$ID" https://example.com; sleep 60; pic a-plain-page
-          xcrun simctl openurl "$ID" https://9t7jkrm7v2-del.github.io/venom3/; sleep 90; pic b-site-in-safari
-          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$ID" com.vnm3.app; sleep 45; pic c-app-45s; sleep 90; pic d-app-135s
-          xcrun simctl terminate "$ID" com.vnm3.app
-          SIMCTL_CHILD_REST_TEST_SECONDS=600 xcrun simctl launch "$ID" com.vnm3.app; sleep 100; pic e-timers
-          xcrun simctl spawn "$ID" log show --last 6m --style compact --predicate 'process == "App" OR process CONTAINS "WebContent" OR process CONTAINS "WebKit.GPU"' 2>/dev/null | grep -iE "error|fail|crash|terminat|jetsam|console" | cut -c1-300 | tail -80
