@@ -7,6 +7,7 @@ import { timers, type TimerId, type TimerState } from '../lib/timers'
 const IDS: Partial<Record<TimerId, number>> = { rest: 1001, manual: 1002 }
 
 export interface Scheduler {
+  /** plans the alert; an alert already pending under this id is replaced by the phone itself */
   schedule(n: { id: number; at: Date; title: string; body: string; sound: boolean }): Promise<void>
   cancel(id: number): Promise<void>
 }
@@ -36,8 +37,9 @@ export function installRestAlerts(sched: Scheduler, prefs: () => AlertPrefs, onE
       // one at a time, so a quick "start, then skip" can never leave an old alert behind
       queue = queue.then(async () => {
         if (planned[id] !== key) return
-        if (had || !at) await sched.cancel(nid)
-        if (at && at > Date.now()) await sched.schedule({
+        // Never cancel right before scheduling the same id: iOS removes in the background and could remove the new alert.
+        if (!at || at <= Date.now()) { if (had || !at) await sched.cancel(nid); return }
+        await sched.schedule({
           id: nid, at: new Date(at), sound: p.sound,
           title: p.lang === 'he' ? 'המנוחה נגמרה' : 'Rest is over',
           body: t?.label ?? (p.lang === 'he' ? 'לסט הבא' : 'Next set'),
@@ -45,8 +47,8 @@ export function installRestAlerts(sched: Scheduler, prefs: () => AlertPrefs, onE
       }).catch(onError)
     }
   }
-  // An alert may still be pending from before the app was closed: start from a clean slate, then plan again.
-  for (const nid of Object.values(IDS)) queue = queue.then(() => sched.cancel(nid)).catch(onError)
+  // An alert may still be pending from before the app was closed: drop it, unless its timer is still running (then it is planned again).
+  for (const [id, nid] of Object.entries(IDS) as [TimerId, number][]) if (!alertAt(timers.get(id))) queue = queue.then(() => sched.cancel(nid)).catch(onError)
   sync()
   const off = timers.subscribe(sync)
   return { sync, off, idle: () => queue }
