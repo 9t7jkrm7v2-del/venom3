@@ -5,6 +5,7 @@ import type { Program, ProgramDay, PlanExercise } from '../../db/types'
 import { saveProgram, newDay, newExercise, cloneDay, cloneExercise } from '../../db/training'
 import { useT, WEEKDAYS_HE, WEEKDAYS_EN, SET_TYPES, muscleLabel } from '../../lib/i18n'
 import { useUnit } from '../../lib/units'
+import { useDesktop } from '../../lib/useDesktop'
 import { PageHeader, Card, Button, Sheet, TextInput, TextArea, Field, Select, Empty, confirmAsk, toast, cx } from '../../components/ui'
 import { SortableList } from '../../components/Sortable'
 import { ExerciseForm } from './ExerciseForm'
@@ -23,7 +24,7 @@ export default function ProgramEditor() {
   const [editEx, setEditEx] = useState<{ dayId: string; ex: PlanExercise; isNew: boolean } | null>(null)
   const [copyEx, setCopyEx] = useState<{ ex: PlanExercise } | null>(null)
   const [metaOpen, setMetaOpen] = useState(false)
-  const [schedOpen, setSchedOpen] = useState(false)
+  const [schedOpen, setSchedOpen] = useState(useDesktop()) // on a computer it has its own column, so it starts open
   const [pickFor, setPickFor] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const latest = useRef<Program | null>(null)
@@ -46,8 +47,8 @@ export default function ProgramEditor() {
     <div>
       <PageHeader title={p.name} sub={<button className="text-neon" onClick={() => setMetaOpen(true)}>{t('פרטי תוכנית ✎', 'Program details ✎')}</button>}
         action={<Button size="sm" variant="ghost" onClick={() => nav('/train')}>{t('סיום', 'Done')}</Button>} />
-      <div className="px-4 space-y-3">
-        <div className="flex items-center justify-between">
+      <div className="px-4 space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-4 lg:space-y-0 lg:items-start">
+        <div className="flex items-center justify-between lg:col-span-2">
           <h2 className="display text-lg">{t('ימי התוכנית', 'Program days')}</h2>
           <div className="flex gap-2">
             <Button size="sm" variant="soft" onClick={() => update((x) => ({ ...x, days: [...x.days, newDay(t('מנוחה', 'Rest'), true)] }), true)}>+ {t('מנוחה', 'Rest')}</Button>
@@ -56,6 +57,7 @@ export default function ProgramEditor() {
         </div>
         {!p.days.length && <Empty action={<Button onClick={() => { const d = newDay(`${t('יום', 'Day')} 1`); update((x) => ({ ...x, days: [...x.days, d] }), true); setOpenDay(d.id) }}>+ {t('הוסף יום ראשון', 'Add first day')}</Button>}>{t('הוסף ימי אימון (למשל: Legs, Back, Chest…) ושבץ אותם לימי השבוע.', 'Add training days and assign them to weekdays.')}</Empty>}
 
+        <div className="space-y-3">
         <SortableList items={p.days} onReorder={(days) => update((x) => ({ ...x, days }), true)} render={(d, handle) => (
           <Card className="!p-3 mb-3">
             <div className="flex items-center gap-1">
@@ -91,6 +93,7 @@ export default function ProgramEditor() {
             {d.isRest && <div className="flex justify-end"><Button size="sm" variant="ghost" className="text-bad" onClick={() => update((x) => ({ ...x, days: x.days.filter((y) => y.id !== d.id) }), true)}>{t('הסר', 'Remove')}</Button></div>}
           </Card>
         )} />
+        </div>
         <Card title={<button className="w-full flex justify-between" onClick={() => setSchedOpen(!schedOpen)}><span>{t('שיבוץ לימי השבוע', 'Weekly schedule')}</span><span className="text-mute text-xs">{schedOpen ? '▲' : '▼'}</span></button>}>
           {schedOpen && <>
           <div className="space-y-2">

@@ -24,8 +24,8 @@ export default function RoadToPro() {
   return (
     <div>
       <PageHeader title="ROAD TO PRO" sub={t('תחרויות, מטרות ושלבי הכנה', 'Competitions, goals & phases')} action={<Button size="sm" onClick={() => setEdit({ id: uid(), name: '', phases: [], createdAt: Date.now() })}>+</Button>} />
-      <div className="px-4 space-y-3">
-        <div className="flex gap-2"><Chip active={!showArchive} onClick={() => setShowArchive(false)}>{t('פעילות', 'Active')}</Chip><Chip active={showArchive} onClick={() => setShowArchive(true)}>{t('היסטוריה', 'History')}</Chip></div>
+      <div className="px-4 space-y-3 desk-2">
+        <div className="desk-full flex gap-2"><Chip active={!showArchive} onClick={() => setShowArchive(false)}>{t('פעילות', 'Active')}</Chip><Chip active={showArchive} onClick={() => setShowArchive(true)}>{t('היסטוריה', 'History')}</Chip></div>
         {!list.length && <Empty>{t('הוסף תחרות או מטרה. התאריכים והשלבים הם מה שאתה והמאמן קובעים — האפליקציה רק מתעדת, לא בונה פרוטוקולים.', 'Add a competition or goal. The app documents your coach\'s plan; it never generates prep protocols.')}</Empty>}
         {list.map((c) => {
           const days = c.date ? diffDays(c.date, today) : undefined

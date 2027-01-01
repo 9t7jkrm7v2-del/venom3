@@ -16,7 +16,7 @@ export default function TasksPage() {
   return (
     <div>
       <PageHeader title={t('משימות', 'Tasks')} sub={t('משימות יומיות קבועות או חד-פעמיות', 'Daily habits or one-off tasks')} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 lg:max-w-4xl">
         <Card>
           <TextInput value={title} onChange={setTitle} placeholder={t('למשל: שקילת בוקר, 4 ליטר מים, פוזינג 10 דק׳', 'e.g. morning weigh-in')} />
           <Toggle checked={daily} onChange={setDaily} label={t('חוזרת כל יום', 'Repeats daily')} />

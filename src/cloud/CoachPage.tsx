@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import { useSettings } from '../db/settings'
 import { useT } from '../lib/i18n'
 import { todayKey, addDays, shortDate } from '../lib/dates'
-import { totals, sum } from '../lib/calc'
 import { checkInText } from '../lib/checkin'
 import { PageHeader, Card, Button, Empty, Sheet, Field, confirmAsk, toast, fmt, cx } from '../components/ui'
 import { uid } from '../lib/id'
@@ -13,56 +11,28 @@ import suppCatalog from '../data/supplements.catalog.json'
 import { TrendChart } from '../components/Charts'
 import { Icon } from '../components/Icons'
 import { IntakeCard } from './IntakeCard'
-import { CheckInReport, weightKg, type TraineeData } from './CheckInReport'
-import type { CheckIn, FoodLog, SetLog, WorkoutSession, BodyWeight, DayMeta, Supplement, SuppSlot, Cardio } from '../db/types'
+import { CheckInReport, weightKg } from './CheckInReport'
+import type { CheckIn, Supplement, SuppSlot } from '../db/types'
 import { cloud } from './client'
-import { myTrainees, createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, traineeRecords, assignedContent, sendContent, unassignContent, type TraineeRow, type CoachKind, traineeAccessUntil, setTraineeAccess, fetchOnboarding, type OnboardingRow, clientCards, saveClientCard, checkinReplies, saveReply, type ClientCard, type ClientStatus, type CheckinReply, unreadMessages } from './sync'
+import { createInvite, createInviteLink, pendingInvites, cancelInvite, type PendingInvite, assignedContent, sendContent, unassignContent, type CoachKind, traineeAccessUntil, setTraineeAccess, clientCards, saveClientCard, saveReply, type ClientCard, type ClientStatus, type CheckinReply } from './sync'
+import { useCoach, useCoachData, markReplied, patchRow, refreshUnread, type Row } from './coachData'
+import { useTrainee } from './useTrainee'
+import { useDesktop } from '../lib/useDesktop'
 import { Chat } from './Chat'
-import { traineePhotos, type CloudPhoto } from './photos'
 import { PhotoGrid } from './CheckInReport'
 import { useExName } from '../lib/exName'
 import { joinUrl, whatsappUrl, inviteMessage, mailtoUrl, waPhone } from './invite'
-
-function useCoach() {
-  const s = useSettings()
-  return s.cloud?.role === 'coach' ? s.cloud : undefined
-}
 
 /** Coach home: trainees list + invite. */
 export function CoachPage() {
   const { t } = useT()
   const nav = useNavigate()
   const me = useCoach()
-  const [list, setList] = useState<Row[] | null>(null)
-  const [code, setCode] = useState<string>()
-  const [err, setErr] = useState('')
+  const { rows: list, hasCards, err: rawErr } = useCoachData()
+  const err = useCoachError(rawErr)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
-  const [hasCards, setHasCards] = useState(false)
-  useEffect(() => {
-    if (!me) return
-    void (async () => {
-      try {
-        const sb = await cloud()
-        const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
-        if (aal?.currentLevel !== 'aal2') { setErr(t('לגישת מאמן צריך להשלים אימות דו-שלבי: פרופיל ← חשבון וסנכרון.', 'Coach access needs two-step verification: Profile → Account.')); setList([]); return }
-        const tr = await myTrainees(sb, me.userId)
-        const since = addDays(todayKey(), -60)
-        const [cards, replies, acc, unread] = await Promise.all([clientCards(sb), checkinReplies(sb, tr.map((x) => x.id)), traineeAccessUntil(sb, tr.map((x) => x.id)), unreadMessages(sb, me.userId)])
-        setHasCards(cards !== null && replies !== null)
-        const rows = await Promise.all(tr.map(async (x) => {
-          const r = await traineeRecords(sb, x.id, ['weights', 'sessions', 'checkins'], since)
-          return summarize(x, r, cards?.[x.id], replies?.filter((y) => y.trainee_id === x.id) ?? (replies === null ? null : []), acc?.[x.id] ?? null)
-        }))
-        setList(rows.map((x) => ({ ...x, unread: unread?.[x.id] ?? 0 })))
-      } catch (e) { setErr((e as Error).message); setList([]) }
-    })()
-  }, [me?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return <div className="px-4"><Empty>{t('צריך להתחבר עם חשבון מאמן (פרופיל ← חשבון וסנכרון).', 'Sign in with a coach account (Profile → Account).')}</Empty></div>
-  const share = async (c: string) => {
-    const text = `${t('הצטרפות ל-VENOM 3.0', 'Join VENOM 3.0')}: https://9t7jkrm7v2-del.github.io/venom3/\n${t('פרופיל ← חשבון וסנכרון ← הרשמה, ואז קוד ההזמנה', 'Profile → Account → Sign up, then the invite code')}: ${c}`
-    if (navigator.share) await navigator.share({ text }).catch(() => {}); else { await navigator.clipboard?.writeText(text); toast(t('הועתק', 'Copied')) }
-  }
   return (
     <div>
       <PageHeader title={t('המתאמנים שלי', 'My trainees')} />
@@ -71,44 +41,41 @@ export function CoachPage() {
         {list === null ? <div className="text-center text-mute py-6">…</div> : !list.length ? <Empty>{t('עוד אין מתאמנים. שלח הזמנה בוואטסאפ או במייל.', 'No trainees yet. Send an invite by WhatsApp or email.')}</Empty>
           : <TraineeList list={list} q={q} setQ={setQ} filter={filter} setFilter={setFilter} hasCards={hasCards} />}
         <InviteCard coachId={me.userId} coachName={me.name} />
-        <Card>
-          <Button variant="soft" className="w-full" onClick={async () => { try { setCode(await createInvite(await cloud(), me.userId)) } catch (e) { toast((e as Error).message, 'err') } }}>🔑 {t('או: קוד הזמנה', 'Or: invite code')}</Button>
-          {code && <div className="mt-3 text-center space-y-2">
-            <div className="text-xs text-mute">{t('קוד הזמנה (חד-פעמי, בתוקף 14 יום)', 'Invite code (single use, 14 days)')}</div>
-            <div className="display text-3xl tracking-[.3em] text-neon ltr">{code}</div>
-            <Button variant="soft" onClick={() => share(code)}>{t('שתף / העתק', 'Share / copy')}</Button>
-          </div>}
-        </Card>
+        <InviteCodeCard coachId={me.userId} />
       </div>
     </div>
   )
 }
 
-type Row = TraineeRow & {
-  w?: number; lastW?: string; trend?: number; lastS?: string; lastC?: string; week: number; until: string | null
-  status: ClientStatus; pending: { id: string; date: string; kind?: string }[] | null; unread?: number
+export function useCoachError(err: string) {
+  const { t } = useT()
+  return err === 'mfa' ? t('לגישת מאמן צריך להשלים אימות דו-שלבי: פרופיל ← חשבון וסנכרון.', 'Coach access needs two-step verification: Profile → Account.') : err
 }
-type Filter = 'all' | 'pending' | ClientStatus
-const STATUS_LABEL: Record<ClientStatus, [string, string]> = { active: ['פעיל', 'Active'], paused: ['מושהה', 'Paused'], ended: ['סיים', 'Ended'] }
+
+export function InviteCodeCard({ coachId }: { coachId: string }) {
+  const { t } = useT()
+  const [code, setCode] = useState<string>()
+  const share = async (c: string) => {
+    const text = `${t('הצטרפות ל-VENOM 3.0', 'Join VENOM 3.0')}: https://9t7jkrm7v2-del.github.io/venom3/\n${t('פרופיל ← חשבון וסנכרון ← הרשמה, ואז קוד ההזמנה', 'Profile → Account → Sign up, then the invite code')}: ${c}`
+    if (navigator.share) await navigator.share({ text }).catch(() => {}); else { await navigator.clipboard?.writeText(text); toast(t('הועתק', 'Copied')) }
+  }
+  return (
+    <Card>
+      <Button variant="soft" className="w-full" onClick={async () => { try { setCode(await createInvite(await cloud(), coachId)) } catch (e) { toast((e as Error).message, 'err') } }}>🔑 {t('או: קוד הזמנה', 'Or: invite code')}</Button>
+      {code && <div className="mt-3 text-center space-y-2">
+        <div className="text-xs text-mute">{t('קוד הזמנה (חד-פעמי, בתוקף 14 יום)', 'Invite code (single use, 14 days)')}</div>
+        <div className="display text-3xl tracking-[.3em] text-neon ltr">{code}</div>
+        <Button variant="soft" onClick={() => share(code)}>{t('שתף / העתק', 'Share / copy')}</Button>
+      </div>}
+    </Card>
+  )
+}
+
+export type Filter = 'all' | 'pending' | ClientStatus
+export const STATUS_LABEL: Record<ClientStatus, [string, string]> = { active: ['פעיל', 'Active'], paused: ['מושהה', 'Paused'], ended: ['סיים', 'Ended'] }
 const STATUS_CLS: Record<ClientStatus, string> = { active: 'bg-emerald-400/15 text-emerald-300', paused: 'bg-warn/20 text-warn', ended: 'bg-surface-2 text-mute' }
 
-/** one trainee's line on the dashboard, from their recent records */
-export function summarize(x: TraineeRow, r: { tbl: string; data: Record<string, unknown> }[], card: ClientCard | undefined, replies: CheckinReply[] | null, until: string | null): Row {
-  const ws = r.filter((y) => y.tbl === 'weights').map((y) => y.data as unknown as BodyWeight).sort((a, b) => a.date.localeCompare(b.date))
-  const last = ws.at(-1)
-  const ref = last && [...ws].reverse().find((w) => w.date <= addDays(last.date, -6))
-  const sessions = r.filter((y) => y.tbl === 'sessions').map((y) => String(y.data.date))
-  const cks = r.filter((y) => y.tbl === 'checkins').map((y) => y.data as unknown as CheckIn)
-  const replied = new Set((replies ?? []).map((y) => y.checkin_id))
-  return {
-    ...x, w: last?.kg, lastW: last?.date, trend: last && ref ? Math.round((last.kg - ref.kg) * 10) / 10 : undefined,
-    lastS: sessions.sort().at(-1), lastC: cks.map((c) => c.date).sort().at(-1), week: sessions.filter((d) => d > addDays(todayKey(), -7)).length, until,
-    status: card?.status ?? 'active',
-    pending: replies === null ? null : cks.filter((c) => c.status === 'sent' && !replied.has(c.id)).sort((a, b) => b.date.localeCompare(a.date)).map((c) => ({ id: c.id, date: c.date, kind: c.kind })),
-  }
-}
-
-function StatusBadge({ s }: { s: ClientStatus }) {
+export function StatusBadge({ s }: { s: ClientStatus }) {
   const { t } = useT()
   if (s === 'active') return null
   return <span className={cx('shrink-0 text-[11px] px-2 py-0.5 rounded-full', STATUS_CLS[s])}>{t(...STATUS_LABEL[s])}</span>
@@ -154,7 +121,7 @@ function TraineeList({ list, q, setQ, filter, setFilter, hasCards }: { list: Row
 }
 
 /** coach only: coaching status + private notes. The trainee can never see this (enforced on the server). */
-function ClientCardEditor({ coachId, traineeId }: { coachId: string; traineeId: string }) {
+export function ClientCardEditor({ coachId, traineeId }: { coachId: string; traineeId: string }) {
   const { t } = useT()
   const [card, setCard] = useState<ClientCard | null | undefined>(undefined)
   const [note, setNote] = useState('')
@@ -164,7 +131,7 @@ function ClientCardEditor({ coachId, traineeId }: { coachId: string; traineeId: 
   if (card === null) return <Card title={t('סטטוס והערות פרטיות', 'Status & private notes')}><div className="text-sm text-mute">{t('השרת עוד לא עודכן לסטטוס והערות.', 'The server does not support notes yet.')}</div></Card>
   const save = async (patch: Partial<Pick<ClientCard, 'status' | 'note'>>, msg: string) => {
     setBusy(true)
-    try { await saveClientCard(await cloud(), coachId, traineeId, { status: card.status, note: card.note, ...patch }); setCard({ ...card, ...patch }); toast(msg) } catch (e) { toast((e as Error).message, 'err') }
+    try { await saveClientCard(await cloud(), coachId, traineeId, { status: card.status, note: card.note, ...patch }); setCard({ ...card, ...patch }); if (patch.status) patchRow(traineeId, { status: patch.status }); toast(msg) } catch (e) { toast((e as Error).message, 'err') }
     setBusy(false)
   }
   return (
@@ -186,7 +153,7 @@ function TextAreaRaw({ value, onChange, placeholder, rows = 4 }: { value: string
 }
 
 /** coach's reply to one check-in; the trainee sees it as "Coach replied" */
-function ReplyBox({ coachId, traineeId, checkinId, reply, onSaved }: { coachId: string; traineeId: string; checkinId: string; reply?: CheckinReply; onSaved: (r: CheckinReply) => void }) {
+export function ReplyBox({ coachId, traineeId, checkinId, reply, onSaved, rows }: { coachId: string; traineeId: string; checkinId: string; reply?: CheckinReply; onSaved: (r: CheckinReply) => void; rows?: number }) {
   const { t } = useT()
   const [body, setBody] = useState(reply?.body ?? '')
   const [busy, setBusy] = useState(false)
@@ -199,7 +166,7 @@ function ReplyBox({ coachId, traineeId, checkinId, reply, onSaved }: { coachId: 
   return (
     <Card title={t('התגובה שלך', 'Your reply')} className="mt-3">
       {reply && <div className="text-[11px] text-mute mb-1">{reply.read_at ? `✓ ${t('המתאמן קרא', 'Read by trainee')}` : t('נשלח, עוד לא נקרא', 'Sent, not read yet')}</div>}
-      <TextAreaRaw value={body} onChange={setBody} placeholder={t('מה עבד, מה משנים לשבוע הבא…', 'What worked, what changes next week…')} />
+      <TextAreaRaw value={body} rows={rows} onChange={setBody} placeholder={t('מה עבד, מה משנים לשבוע הבא…', 'What worked, what changes next week…')} />
       <div className="flex items-center justify-between gap-2 mt-2">
         <span className={cx('text-[11px] num', body.length > 4000 ? 'text-bad' : 'text-mute')}>{body.length}/4000</span>
         <Button size="sm" disabled={busy || !body.trim() || body.length > 4000 || body.trim() === reply?.body} onClick={send}>{reply ? t('עדכן תגובה', 'Update reply') : t('שלח תגובה', 'Send reply')}</Button>
@@ -211,7 +178,7 @@ function ReplyBox({ coachId, traineeId, checkinId, reply, onSaved }: { coachId: 
 const HOURS = [24, 72, 168] as const
 
 /** WhatsApp / email invite: personal single-use link that expires. */
-function InviteCard({ coachId, coachName }: { coachId: string; coachName?: string }) {
+export function InviteCard({ coachId, coachName }: { coachId: string; coachName?: string }) {
   const { t, lang } = useT()
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [hours, setHours] = useState<number>(72)
   const [made, setMade] = useState<{ url: string; text: string; phone?: string; name: string } | null>(null)
@@ -268,14 +235,14 @@ function InviteCard({ coachId, coachName }: { coachId: string; coachName?: strin
   )
 }
 
-function accessInfo(until?: string | null) {
+export function accessInfo(until?: string | null) {
   if (!until) return { kind: 'open' as const }
   const ms = Date.parse(until) - Date.now()
   return ms <= 0 ? { kind: 'locked' as const, date: new Date(until) } : { kind: 'active' as const, date: new Date(until), days: Math.ceil(ms / 86400000) }
 }
 const dateHe = (d: Date) => d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' })
 
-function AccessBadge({ until }: { until?: string | null }) {
+export function AccessBadge({ until }: { until?: string | null }) {
   const { t } = useT()
   const a = accessInfo(until)
   if (a.kind === 'open') return null
@@ -293,7 +260,7 @@ function AccessCard({ traineeId }: { traineeId: string }) {
   const a = accessInfo(until)
   const apply = async (d: Date | null, msg: string) => {
     setBusy(true)
-    try { await setTraineeAccess(await cloud(), traineeId, d); setUntil(d ? d.toISOString() : null); toast(msg) } catch (e) { toast((e as Error).message, 'err') }
+    try { await setTraineeAccess(await cloud(), traineeId, d); setUntil(d ? d.toISOString() : null); patchRow(traineeId, { until: d ? d.toISOString() : null }); toast(msg) } catch (e) { toast((e as Error).message, 'err') }
     setBusy(false)
   }
   const endOfDay = (d: Date) => { const x = new Date(d); x.setHours(23, 59, 0, 0); return x }
@@ -343,74 +310,58 @@ export function TraineePage() {
   const { t } = useT()
   const nav = useNavigate()
   const me = useCoach()
-  const [recs, setRecs] = useState<Awaited<ReturnType<typeof traineeRecords>> | null>(null)
-  const [assigned, setAssigned] = useState<Awaited<ReturnType<typeof assignedContent>>>([])
+  const wide = useDesktop()
+  const { recs, d, assigned, setAssigned, name, photos, replies, intake, reloadPhotos, replyOf, addReply } = useTrainee(id, !!me)
+  const row = useCoachData(false, wide).rows?.find((x) => x.id === id)
   const [lib, setLib] = useState<'programs' | 'mealPlans' | 'supplements' | null>(null)
   const [pick, setPick] = useState<Supplement | null>(null)
   const [q, setQ] = useState('')
-  const [name, setName] = useState('')
   const [tab, setTab] = useState<'summary' | 'workouts' | 'food' | 'checkins' | 'photos' | 'messages' | 'plan'>('summary')
-  const [photos, setPhotos] = useState<CloudPhoto[] | null | undefined>(undefined)
   const [sp] = useSearchParams()
   const [openC, setOpenC] = useState<string | null>(sp.get('c'))
-  const [replies, setReplies] = useState<CheckinReply[] | null>(null)
-  const [intake, setIntake] = useState<OnboardingRow | null | undefined>(undefined)
   const programs = useLiveQuery(() => db.programs.filter((p) => !p.archived).toArray(), []) ?? []
   const menus = useLiveQuery(() => db.mealPlans.filter((p) => !p.archived).toArray(), []) ?? []
   const supps = useLiveQuery(() => db.supplements.filter((x) => x.active).toArray(), []) ?? []
-  const load = async () => {
-    const sb = await cloud()
-    const { data } = await sb.from('profiles').select('display_name').eq('id', id).maybeSingle(); setName(data?.display_name ?? '')
-    setRecs(await traineeRecords(sb, id, ['weights', 'sessions', 'sets', 'foodLogs', 'days', 'checkins', 'cardio'], addDays(todayKey(), -120)))
-    setAssigned(await assignedContent(sb, id))
-    setIntake(await fetchOnboarding(sb, id).catch(() => undefined))
-    setReplies(await checkinReplies(sb, [id]))
-    setPhotos(await traineePhotos(sb, id).catch(() => null))
-  }
-  useEffect(() => { if (me) load().catch((e) => toast((e as Error).message, 'err')) }, [id, me?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (sp.get('c')) setTab('checkins'); else if (sp.get('tab') === 'messages') setTab('messages') }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (tab === 'photos' && me) void cloud().then((sb) => traineePhotos(sb, id)).then(setPhotos).catch(() => setPhotos(null)) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
-  const replyOf = (cid: string) => replies?.find((r) => r.checkin_id === cid)
-
-  const d = useMemo(() => {
-    const of = <T,>(tbl: string) => (recs ?? []).filter((r) => r.tbl === tbl).map((r) => r.data as unknown as T)
-    const weights = of<BodyWeight>('weights').sort((a, b) => a.date.localeCompare(b.date))
-    const sessions = of<WorkoutSession>('sessions').sort((a, b) => b.startedAt - a.startedAt)
-    const sets = of<SetLog>('sets')
-    const logs = of<FoodLog>('foodLogs')
-    const days = of<DayMeta>('days')
-    const checkins = of<CheckIn>('checkins').sort((a, b) => b.date.localeCompare(a.date))
-    const food = Array.from({ length: 14 }, (_, i) => addDays(todayKey(), -i)).map((date) => ({ date, ...totals(logs.filter((l) => l.date === date).map((l) => l.item)), steps: days.find((x) => x.date === date)?.steps }))
-    const wk = food.slice(0, 7).filter((f) => f.kcal)
-    const avgKcal = wk.length ? Math.round((sum(wk.map((f) => f.kcal)) ?? 0) / wk.length) : undefined
-    const report: TraineeData = { weights, sessions, sets, logs, days, cardio: of<Cardio>('cardio'), checkins }
-    return { weights, sessions, sets, food, checkins, avgKcal, report }
-  }, [recs])
+  useEffect(() => { if (tab === 'photos' && me) reloadPhotos() }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return <div className="px-4"><Empty>{t('נדרש חשבון מאמן.', 'Coach account required.')}</Empty></div>
 
   const send = async (kind: CoachKind, rows: { id: string }[]) => {
     try { await sendContent(await cloud(), me.userId, id, kind, rows); toast(t('נשלח למתאמן ✓', 'Sent ✓')); setAssigned(await assignedContent(await cloud(), id)) } catch (e) { toast((e as Error).message, 'err') }
   }
   const isSent = (kind: CoachKind, x: { id: string }) => assigned.some((a) => a.kind === kind && a.id === x.id)
+  // on a computer the check-in opens beside the list (the newest one by default), on a phone in a sheet
+  const shownC = d.checkins.find((x) => x.id === openC) ?? (wide ? d.checkins[0] : undefined)
+  const report = (c: CheckIn) => (<>
+    <CheckInReport c={c} data={d.report} photos={photos} />
+    {replies !== null && c.status === 'sent' && <ReplyBox coachId={me.userId} traineeId={id} checkinId={c.id} reply={replyOf(c.id)} onSaved={(r) => { addReply(r); markReplied(id, c.id) }} />}
+    <details className="mt-3"><summary className="text-xs text-mute py-2 cursor-pointer">{t('הטקסט המלא כפי שנשלח', 'Full text as sent')}</summary><pre className="whitespace-pre-wrap text-xs text-silver mt-1 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre></details>
+  </>)
   return (
-    <div>
-      <PageHeader title={name || t('מתאמן', 'Trainee')} action={<Button size="sm" variant="ghost" onClick={() => nav('/coach')}>‹ {t('חזרה', 'Back')}</Button>} />
+    <div className="xl:grid xl:grid-cols-[13.5rem_minmax(0,1fr)] xl:items-start">
+      {wide && <TraineeRail id={id} />}
+      <div className="min-w-0">
+      <PageHeader title={name || t('מתאמן', 'Trainee')} action={<Button size="sm" variant="ghost" onClick={() => nav('/coach')}>‹ {t('חזרה', 'Back')}</Button>}
+        sub={wide && row ? <span className="flex items-center gap-2"><StatusBadge s={row.status} /><AccessBadge until={row.until} /><span className="num">{t('אימון אחרון', 'Last workout')}: {row.lastS ? shortDate(row.lastS) : '—'} · {t('צ׳ק אין', 'Check-in')}: {row.lastC ? shortDate(row.lastC) : '—'}</span></span> : undefined} />
       <div className="px-4 flex gap-2 overflow-x-auto pb-3">
         {([['summary', t('סיכום', 'Summary')], ['workouts', t('אימונים', 'Workouts')], ['food', t('תזונה', 'Food')], ['checkins', t('צ׳ק אין', 'Check-ins')], ['photos', t('תמונות', 'Photos')], ['messages', t('הודעות', 'Messages')], ['plan', t('שליחת תוכנית', 'Send plan')]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={cx('px-3 py-1.5 rounded-full text-sm whitespace-nowrap border', tab === k ? 'bg-venom/25 border-venom text-white' : 'border-line text-mute')}>{l}</button>))}
       </div>
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 lg:space-y-4">
         {recs === null && <div className="text-center text-mute py-6">…</div>}
         {tab === 'photos' && (photos === undefined ? <div className="text-center text-mute py-6">…</div>
           : !photos?.length ? <Empty>{t('אין תמונות בענן. התמונות מופיעות כאן רק אם המתאמן הפעיל ״שיתוף תמונות התקדמות עם המאמן״.', 'No photos in the cloud. They appear only if the trainee turned on photo sharing.')}</Empty>
           : <>{[...new Set(photos.map((p) => p.date))].map((date) => <Card key={date} title={shortDate(date)}><PhotoGrid photos={photos.filter((p) => p.date === date)} /></Card>)}
             <p className="text-[11px] text-mute text-center">🔒 {t('תיקייה פרטית. הקישורים זמניים ופגים אחרי 10 דקות.', 'Private folder. Links expire after 10 minutes.')}</p></>)}
-        {tab === 'messages' && <Chat traineeId={id} me={me.userId} otherName={name || t('המתאמן', 'the trainee')} />}
-        {tab === 'summary' && <ClientCardEditor coachId={me.userId} traineeId={id} />}
-        {tab === 'summary' && <AccessCard traineeId={id} />}
-        {tab === 'summary' && <IntakeCard row={intake} />}
-        {recs && tab === 'summary' && (<>
-          <Card title={t('משקל', 'Weight')}>{d.weights.length > 1 ? <TrendChart data={d.weights.map((w) => ({ date: w.date, kg: w.kg }))} lines={[{ key: 'kg', name: 'kg' }]} height={170} /> : <p className="text-sm text-mute">{d.weights.length ? `${fmt(d.weights[0].kg, 1)} kg · ${shortDate(d.weights[0].date)}` : t('אין שקילות', 'No weigh-ins')}</p>}</Card>
+        {tab === 'messages' && <Chat key={id} traineeId={id} me={me.userId} otherName={name || t('המתאמן', 'the trainee')} tall={wide} onRead={refreshUnread} />}
+        {tab === 'summary' && <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-4 lg:space-y-0 lg:items-start">
+        <div className="space-y-3 lg:space-y-4 lg:col-start-2 lg:row-start-1">
+          <ClientCardEditor key={`s${id}`} coachId={me.userId} traineeId={id} />
+          <AccessCard key={`a${id}`} traineeId={id} />
+          <IntakeCard row={intake} />
+        </div>
+        {recs && <div className="space-y-3 lg:space-y-4 lg:col-start-1 lg:row-start-1">
+          <Card title={t('משקל', 'Weight')}>{d.weights.length > 1 ? <TrendChart data={d.weights.map((w) => ({ date: w.date, kg: w.kg }))} lines={[{ key: 'kg', name: 'kg' }]} height={wide ? 300 : 170} /> : <p className="text-sm text-mute">{d.weights.length ? `${fmt(d.weights[0].kg, 1)} kg · ${shortDate(d.weights[0].date)}` : t('אין שקילות', 'No weigh-ins')}</p>}</Card>
           <Card title={t('השבוע', 'This week')}>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div><div className="font-black text-xl num">{d.sessions.filter((x) => x.date > addDays(todayKey(), -7)).length}</div><div className="text-[10px] text-mute">{t('אימונים', 'workouts')}</div></div>
@@ -418,8 +369,11 @@ export function TraineePage() {
               <div><div className="font-black text-xl num">{d.checkins[0] ? shortDate(d.checkins[0].date) : '—'}</div><div className="text-[10px] text-mute">{t('צ׳ק אין אחרון', 'last check-in')}</div></div>
             </div>
           </Card>
-        </>)}
-        {recs && tab === 'workouts' && (d.sessions.length ? d.sessions.slice(0, 30).map((s) => {
+          {wide && d.sessions.length > 0 && <Card title={t('אימונים אחרונים', 'Recent workouts')}>{d.sessions.slice(0, 5).map((s) => (
+            <button key={s.id} onClick={() => setTab('workouts')} className="w-full flex justify-between gap-3 py-2 text-sm border-b border-line last:border-0 text-start"><span className="truncate" dir="auto">{s.name}</span><span className="text-mute num shrink-0">{d.sets.filter((x) => x.sessionId === s.id && x.completed && !x.skipped).length} {t('סטים', 'sets')} · {shortDate(s.date)}</span></button>))}</Card>}
+        </div>}
+        </div>}
+        {recs && tab === 'workouts' && (d.sessions.length ? <div className="space-y-3 desk-2 2xl:grid-cols-3">{d.sessions.slice(0, 30).map((s) => {
           const ss = d.sets.filter((x) => x.sessionId === s.id && x.completed && !x.skipped)
           const byEx = [...new Map(ss.map((x) => [x.exerciseName, ss.filter((y) => y.exerciseName === x.exerciseName)])).entries()]
           return (
@@ -428,30 +382,31 @@ export function TraineePage() {
               {byEx.map(([n, xs]) => <div key={n} className="text-xs mt-1 flex justify-between gap-2"><span className="truncate" dir="auto">{xn(n)}</span><span className="num text-silver ltr">{xs.sort((a, b) => a.setIndex - b.setIndex).map((x) => `${fmt(x.weight)}×${x.reps ?? '—'}`).join('  ')}{xs.some((x) => x.isPR) && ' 🏆'}</span></div>)}
               {!byEx.length && <div className="text-xs text-mute">{t('אין סטים שהושלמו', 'No completed sets')}</div>}
             </Card>)
-        }) : <Empty>{t('עוד אין אימונים.', 'No workouts yet.')}</Empty>)}
-        {recs && tab === 'food' && <Card>
+        })}</div> : <Empty>{t('עוד אין אימונים.', 'No workouts yet.')}</Empty>)}
+        {recs && tab === 'food' && <div className="xl:grid xl:grid-cols-2 xl:gap-4 xl:items-start"><Card>
           <div className="grid grid-cols-[3.5rem_1fr_1fr_1fr_1fr_1fr] gap-1 text-[11px] text-mute pb-1 border-b border-line ltr"><span>date</span><span>kcal</span><span>P</span><span>C</span><span>F</span><span>steps</span></div>
           {d.food.map((f) => <div key={f.date} className="grid grid-cols-[3.5rem_1fr_1fr_1fr_1fr_1fr] gap-1 text-sm num py-1.5 border-b border-line/50 last:border-0 ltr"><span className="text-mute">{shortDate(f.date)}</span><span>{fmt(f.kcal)}</span><span>{fmt(f.protein)}</span><span>{fmt(f.carbs)}</span><span>{fmt(f.fat)}</span><span>{fmt(f.steps)}</span></div>)}
-        </Card>}
-        {recs && tab === 'checkins' && (d.checkins.length ? d.checkins.map((c) => {
+        </Card>
+        {wide && <div className="space-y-4 max-xl:mt-4">
+          <Card title={t('קלוריות · 14 יום', 'Calories · 14 days')}><TrendChart data={[...d.food].reverse()} lines={[{ key: 'kcal', name: t('קלוריות', 'Calories') }]} height={210} /></Card>
+          <Card title={t('מאקרו (ג׳)', 'Macros (g)')}><TrendChart data={[...d.food].reverse()} lines={[{ key: 'protein', name: t('חלבון', 'Protein') }, { key: 'carbs', name: t('פחמימה', 'Carbs') }, { key: 'fat', name: t('שומן', 'Fat') }]} height={210} /></Card>
+        </div>}</div>}
+        {recs && tab === 'checkins' && (d.checkins.length ? <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-4 lg:items-start"><div className="space-y-3 lg:space-y-2">{d.checkins.map((c) => {
           const kg = weightKg(c), prevC = d.checkins.find((x) => x.date < c.date && (x.kind ?? 'weekly') === (c.kind ?? 'weekly')), pk = prevC && weightKg(prevC)
           return (
-            <button key={c.id} onClick={() => setOpenC(c.id)} className="w-full card p-4 flex items-center gap-3 text-start active:scale-[.99] transition">
-              <span className="size-11 rounded-2xl grid place-items-center bg-venom/15 text-neon shrink-0"><Icon name="clipboard" className="size-5" /></span>
+            <button key={c.id} onClick={() => setOpenC(c.id)} className={cx('w-full card p-4 flex items-center gap-3 text-start active:scale-[.99] transition lg:p-3', wide && shownC?.id === c.id && 'border-neon/70 glow')}>
+              <span className="lg:hidden size-11 rounded-2xl grid place-items-center bg-venom/15 text-neon shrink-0"><Icon name="clipboard" className="size-5" /></span>
               <span className="flex-1 min-w-0">
                 <b className="block">{c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · <span className="num">{shortDate(c.date)}</span></b>
                 <span className="text-xs text-mute">{c.status !== 'sent' ? t('טיוטה', 'draft') : replies === null ? t('נשלח', 'sent') : replyOf(c.id) ? <span className="text-ok">✓ {t('הגבת', 'Replied')}</span> : <span className="text-neon">{t('ממתין לתגובה', 'Awaiting reply')}</span>}{kg !== undefined && <> · <span className="num ltr inline-block">{fmt(kg, 1)} kg</span>{pk !== undefined && <span className={cx('num ltr inline-block ms-1', kg - pk < 0 ? 'text-ok' : kg - pk > 0 ? 'text-neon' : '')}>({kg - pk > 0 ? '+' : ''}{fmt(Math.round((kg - pk) * 10) / 10, 1)})</span>}</>}</span>
               </span>
               <Icon name="chevron" className="size-4 text-mute rtl:rotate-180" />
             </button>)
-        }) : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
-        {(() => { const c = d.checkins.find((x) => x.id === openC); return (
-          <Sheet open={!!c} onClose={() => setOpenC(null)} wide title={c ? `${c.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · ${shortDate(c.date)}` : ''}>
-            {c && <CheckInReport c={c} data={d.report} photos={photos} />}
-            {c && replies !== null && c.status === 'sent' && <ReplyBox coachId={me.userId} traineeId={id} checkinId={c.id} reply={replyOf(c.id)} onSaved={(r) => setReplies([...(replies ?? []).filter((x) => x.checkin_id !== r.checkin_id), r])} />}
-            {c && <details className="mt-3"><summary className="text-xs text-mute py-2 cursor-pointer">{t('הטקסט המלא כפי שנשלח', 'Full text as sent')}</summary><pre className="whitespace-pre-wrap text-xs text-silver mt-1 font-sans" dir="auto">{checkInText(c.fields, c.kind, c.format ?? 'en')}</pre></details>}
-          </Sheet>) })()}
-        {tab === 'plan' && (<>
+        })}</div>{wide && shownC && <div className="min-w-0">{report(shownC)}</div>}</div> : <Empty>{t('עוד אין צ׳ק אין.', 'No check-ins yet.')}</Empty>)}
+        {!wide && <Sheet open={!!shownC} onClose={() => setOpenC(null)} wide title={shownC ? `${shownC.kind === 'daily' ? t('צ׳ק אין יומי', 'Daily check-in') : t('צ׳ק אין שבועי', 'Weekly check-in')} · ${shortDate(shownC.date)}` : ''}>
+          {shownC && report(shownC)}
+        </Sheet>}
+        {tab === 'plan' && (<div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 lg:items-start">
           <Card title={t('מה נשלח למתאמן', 'Sent to this trainee')}>
             {!assigned.length && <div className="text-sm text-mute">{t('עוד לא נשלח כלום.', 'Nothing sent yet.')}</div>}
             {[...assigned].sort((a, b) => (a.kind === 'supplements' ? 1 : 0) - (b.kind === 'supplements' ? 1 : 0)).map((a) => {
@@ -468,7 +423,8 @@ export function TraineePage() {
             })}
             <p className="text-[11px] text-mute mt-2">{t('ערכת תוכנית אצלך? "שלח שוב" מעדכן אותה אצל המתאמן.', 'Edited a plan? "Send again" updates it for the trainee.')}</p>
           </Card>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="space-y-3 lg:space-y-4">
+          <div className="grid grid-cols-3 gap-2 lg:gap-3">
             <button onClick={() => { setQ(''); setLib('programs') }} className="card p-3 text-center glow"><div className="text-2xl">🏋️</div><div className="font-bold text-sm mt-1">{t('מאגר התוכניות', 'Plan library')}</div><div className="text-[11px] text-mute num">{programs.length} {t('תוכניות', 'plans')}</div></button>
             <button onClick={() => { setQ(''); setLib('mealPlans') }} className="card p-3 text-center glow"><div className="text-2xl">🍽️</div><div className="font-bold text-sm mt-1">{t('מאגר התפריטים', 'Menu library')}</div><div className="text-[11px] text-mute num">{menus.length} {t('תפריטים', 'menus')}</div></button>
             <button onClick={() => { setQ(''); setPick(null); setLib('supplements') }} className="card p-3 text-center glow"><div className="text-2xl">💊</div><div className="font-bold text-sm mt-1">{t('מאגר התוספים', 'Supplement library')}</div><div className="text-[11px] text-mute num">{SUPP_CATALOG.length} {t('תוספים', 'items')}</div></button>
@@ -477,6 +433,7 @@ export function TraineePage() {
             <div className="text-sm text-silver mb-2">{supps.map((x) => x.name).join(' · ')}</div>
             <Button size="sm" variant="soft" onClick={() => send('supplements', supps)}>{t('שלח לו את הרשימה שלי', 'Send my list')}</Button>
           </Card>}
+          </div>
           <Sheet open={lib === 'supplements'} onClose={() => { setLib(null); setPick(null) }} title={pick ? pick.name || t('תוסף', 'Supplement') : t('מאגר התוספים', 'Supplement library')}>
             {lib === 'supplements' && !pick && (() => {
               const qq = q.trim().toLowerCase()
@@ -531,8 +488,29 @@ export function TraineePage() {
               </div>)
             })()}
           </Sheet>
-        </>)}
+        </div>)}
+      </div>
       </div>
     </div>
   )
+}
+
+/** computer only: jump between trainees without going back to the list */
+function TraineeRail({ id }: { id: string }) {
+  const { t } = useT()
+  const nav = useNavigate()
+  const { rows } = useCoachData(false)
+  return (
+    <nav className="hidden xl:block sticky top-16 ps-4 pt-3 max-h-[calc(100dvh-4rem)] overflow-y-auto" aria-label={t('מתאמנים', 'Trainees')}>
+      <div className="text-[11px] font-bold tracking-[.18em] text-mute mb-2 px-2">{t('מתאמנים', 'Trainees')}</div>
+      {(rows ?? []).filter((x) => x.status !== 'ended' || x.id === id).map((x) => (
+        <button key={x.id} onClick={() => nav(`/coach/${x.id}`)} aria-current={x.id === id} className={cx('w-full flex items-center gap-2 px-2 py-2 rounded-xl text-sm text-start transition', x.id === id ? 'bg-venom/25 text-white' : 'text-silver hover:bg-white/5')}>
+          <Initial name={x.display_name} /><span className="flex-1 truncate" dir="auto">{x.display_name || t('מתאמן', 'Trainee')}</span>
+          {!!(x.pending?.length || x.unread) && <span className="size-2 rounded-full bg-neon shrink-0" />}
+        </button>))}
+    </nav>
+  )
+}
+export function Initial({ name, big }: { name?: string | null; big?: boolean }) {
+  return <span aria-hidden className={cx('shrink-0 rounded-full grid place-items-center font-bold bg-venom/25 text-neon border border-venom/40', big ? 'size-10' : 'size-7 text-xs')}>{(name ?? '?').trim().charAt(0) || '?'}</span>
 }

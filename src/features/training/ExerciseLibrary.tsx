@@ -99,7 +99,7 @@ export function LibraryTab() {
   return (<>
     <Filters q={q} setQ={setQ} muscle={muscle} setMuscle={setMuscle} right={<Button onClick={() => setEdit(blank())}>+</Button>} />
     <div className="text-xs text-mute mb-1">{list.length} / {total} {t('תרגילים', 'exercises')}</div>
-    <section className="card px-4">{list.map((x) => (
+    <section className="card px-4 lg:grid lg:grid-cols-2 2xl:grid-cols-3 lg:gap-x-8">{list.map((x) => (
       <Row key={x.id} x={x} onClick={() => setEdit(structuredClone(x))}
         action={<button aria-label="favorite" onClick={() => db.exercises.update(x.id, { favorite: !x.favorite })} className={x.favorite ? 'text-amber-400' : 'text-mute'}>★</button>} />
     ))}{!list.length && <Empty>{t('לא נמצא תרגיל.', 'No exercise found.')}</Empty>}</section>

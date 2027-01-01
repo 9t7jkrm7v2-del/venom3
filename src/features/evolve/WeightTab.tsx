@@ -24,6 +24,7 @@ export function WeightTab() {
   const from = addDays(today, -range)
   const chart = avg.filter((a) => a.date >= from).map((a) => ({ date: a.date, weight: unit.show(mean(all.filter((w) => w.date === a.date).map((w) => w.kg))), avg: unit.show(a.avg, 2) }))
   return (<>
+    <div className="space-y-3 lg:space-y-4">
     <Card title={t('שקילה', 'Weigh-in')}>
       <div className="flex gap-2 items-end">
         <div className="flex-1"><NumInput value={v} onChange={setV} placeholder={unit.label} className="!text-2xl !py-3 font-black" /></div>
@@ -36,6 +37,8 @@ export function WeightTab() {
       <Card><Stat label={t('שבוע קודם', 'Prev week')} value={fmt(unit.show(lastWeek), 1)} unit={unit.label} /></Card>
       <Card><Stat label={t('שינוי שבועי', 'Weekly Δ')} value={thisWeek !== undefined && lastWeek !== undefined ? `${thisWeek - lastWeek > 0 ? '+' : ''}${fmt(unit.show(thisWeek - lastWeek), 2)}` : '—'} unit={unit.label} /></Card>
     </div>
+    </div>
+    <div className="space-y-3 lg:space-y-4">
     <Card title={t('מגמת משקל', 'Weight trend')} action={<div className="flex gap-1">{[30, 90, 365].map((r) => <button key={r} onClick={() => setRange(r)} className={cx('text-xs px-2 py-0.5 rounded', range === r ? 'bg-venom text-white' : 'text-mute')}>{r}d</button>)}</div>}>
       {chart.length ? <TrendChart data={chart} lines={[{ key: 'weight', name: t('משקל', 'Weight'), color: '#6B6478' }, { key: 'avg', name: t('ממוצע 7 ימים', '7-day avg') }]} /> : <Empty>{t('אין שקילות בטווח.', 'No weigh-ins in range.')}</Empty>}
     </Card>
@@ -49,5 +52,6 @@ export function WeightTab() {
       ))}
       {!all.length && <Empty>{t('עוד לא נשקלת.', 'No weigh-ins yet.')}</Empty>}
     </Card>
+    </div>
   </>)
 }

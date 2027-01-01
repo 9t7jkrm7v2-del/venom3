@@ -24,7 +24,7 @@ export default function Legal() {
   return (
     <div>
       <PageHeader title={w === 'terms' ? 'תנאי שימוש' : 'מדיניות פרטיות'} action={<Button size="sm" variant="ghost" onClick={() => nav(-1)}>‹ חזרה</Button>} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 lg:max-w-4xl">
         <div className="flex gap-2">
           <Button size="sm" variant={w === 'terms' ? 'primary' : 'soft'} onClick={() => nav('/legal/terms', { replace: true })}>תנאי שימוש</Button>
           <Button size="sm" variant={w === 'privacy' ? 'primary' : 'soft'} onClick={() => nav('/legal/privacy', { replace: true })}>פרטיות</Button>

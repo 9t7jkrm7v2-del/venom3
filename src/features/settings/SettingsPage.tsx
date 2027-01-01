@@ -20,7 +20,7 @@ export default function SettingsPage() {
   return (
     <div>
       <PageHeader title={t('הגדרות', 'Settings')} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 desk-2">
         <Card title={t('כללי', 'General')}>
           <div className="grid grid-cols-2 gap-2">
             <Field label={t('שפה', 'Language')}><Select value={s.lang} onChange={(v) => saveSettings({ lang: v })} options={[{ value: 'he', label: 'עברית' }, { value: 'en', label: 'English' }]} /></Field>
@@ -86,11 +86,11 @@ export default function SettingsPage() {
           <Button variant="soft" className="w-full mt-2" onClick={() => nav('/more/backup')}>{t('לגיבוי', 'Backup')}</Button>
         </Card>
         {!s.onboarded && <Button className="w-full" onClick={() => { saveSettings({ onboarded: true }); nav('/') }}>{t('סיימתי הגדרה ראשונית ✓', 'Finish setup ✓')}</Button>}
-        <div className="flex justify-center gap-6 text-xs text-mute">
+        <div className="desk-full flex justify-center gap-6 text-xs text-mute">
           <button className="min-h-[44px]" onClick={() => nav('/legal/terms')}>{t('תנאי שימוש', 'Terms')}</button>
           <button className="min-h-[44px]" onClick={() => nav('/legal/privacy')}>{t('מדיניות פרטיות', 'Privacy')}</button>
         </div>
-        <div className="text-center text-xs text-mute py-4 ltr">VENOM 3.0 · BUILT TO EVOLVE</div>
+        <div className="desk-full text-center text-xs text-mute py-4 ltr">VENOM 3.0 · BUILT TO EVOLVE</div>
       </div>
     </div>
   )

@@ -66,7 +66,7 @@ export default function Profile() {
   const tools = useTools().map((x) => [x.to, x.icon, x.title, x.sub] as [string, string, string, string])
 
   return (
-    <div className="px-4 space-y-3 pt-1 pb-4">
+    <div className="px-4 space-y-3 pt-1 pb-4 desk-2">
       <section className="card p-5 text-center relative">
         <button onClick={openEdit} className="absolute top-3 end-3 p-2 rounded-full bg-surface-2 text-mute" aria-label={t('עריכה', 'Edit')}><Icon name="edit" className="size-4" /></button>
         <button onClick={() => fileRef.current?.click()} className="relative inline-block" aria-label={t('החלפת תמונה', 'Change photo')}>
@@ -100,7 +100,7 @@ export default function Profile() {
           : <p className="text-sm text-mute py-6 text-center">{t('צריך לפחות 2 מדידות כדי להציג גרף', 'Need at least 2 entries for a chart')}</p>}
       </section>
 
-      <section className="card divide-y divide-white/5">
+      <section className="lg:hidden card divide-y divide-white/5">
         {tools.map(([to, icon, title, sub]) => (
           <button key={to} onClick={() => nav(to)} className="w-full flex items-center gap-3 px-4 py-3 text-start">
             <span className="grid place-items-center size-9 rounded-xl bg-surface-2 text-neon"><Icon name={icon} className="size-5" /></span>
@@ -110,7 +110,7 @@ export default function Profile() {
         ))}
       </section>
 
-      <div className="flex justify-center gap-6 text-xs text-mute py-2">
+      <div className="desk-full flex justify-center gap-6 text-xs text-mute py-2">
         <Link to="/legal/terms" className="min-h-[44px] grid place-items-center">{t('תנאי שימוש', 'Terms')}</Link>
         <Link to="/legal/privacy" className="min-h-[44px] grid place-items-center">{t('מדיניות פרטיות', 'Privacy')}</Link>
       </div>

@@ -16,7 +16,7 @@ export function RecipesTab() {
   const [pick, setPick] = useState(false)
   const tot = edit ? totals(edit.items) : undefined
   return (<>
-    <Button className="w-full" onClick={() => setEdit({ id: uid(), name: '', items: [], createdAt: Date.now() })}>+ {t('מתכון חדש', 'New recipe')}</Button>
+    <Button className="w-full desk-full lg:w-auto lg:justify-self-start" onClick={() => setEdit({ id: uid(), name: '', items: [], createdAt: Date.now() })}>+ {t('מתכון חדש', 'New recipe')}</Button>
     {!recipes.length && <Empty>{t('מתכון = רשימת מרכיבים + משקל סופי אחרי בישול. כך אפשר לרשום ביומן לפי גרמים או מנות.', 'Recipe = ingredients + final cooked weight.')}</Empty>}
     {recipes.map((r) => { const x = totals(r.items); return (
       <Card key={r.id} onClick={() => setEdit(structuredClone(r))}>

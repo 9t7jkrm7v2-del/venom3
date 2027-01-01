@@ -29,8 +29,8 @@ export default function RecoveryPage() {
   return (
     <div>
       <PageHeader title="RECOVERY" sub={t('יומן התאוששות יומי · סולם 1–10', 'Daily recovery log · 1–10 scale')} />
-      <div className="px-4 space-y-3">
-        <div className="flex items-center justify-between">
+      <div className="px-4 space-y-3 desk-2">
+        <div className="desk-full flex items-center justify-between">
           <Button size="sm" variant="ghost" onClick={() => setDate(addDays(date, -1))}>{lang === 'he' ? '→' : '←'}</Button>
           <div className="font-bold">{formatKey(date, lang)}</div>
           <Button size="sm" variant="ghost" disabled={date >= todayKey()} onClick={() => setDate(addDays(date, 1))}>{lang === 'he' ? '←' : '→'}</Button>
@@ -48,8 +48,8 @@ export default function RecoveryPage() {
           </div>
           <TextArea className="mt-2" value={r.notes} onChange={(v) => up({ notes: v })} placeholder={t('הערות אישיות', 'Personal notes')} rows={2} />
         </Card>
-        <Button size="lg" className="w-full" onClick={async () => { await db.recovery.put({ ...r, date }); toast(t('נשמר', 'Saved')) }}>{t('שמור יום', 'Save day')}</Button>
-        <Card title={t('מגמות מול אימונים (60 יום)', 'Trends vs training (60 days)')}>
+        <Button size="lg" className="w-full desk-full" onClick={async () => { await db.recovery.put({ ...r, date }); toast(t('נשמר', 'Saved')) }}>{t('שמור יום', 'Save day')}</Button>
+        <Card className="desk-full" title={t('מגמות מול אימונים (60 יום)', 'Trends vs training (60 days)')}>
           {chart.length ? <TrendChart data={chart} lines={[{ key: 'sleep', name: t('שינה (ש׳)', 'Sleep h') }, { key: 'energy', name: t('אנרגיה', 'Energy') }, { key: 'recovery', name: t('התאוששות', 'Recovery') }, { key: 'sets', name: t('סטי עבודה', 'Work sets'), dashed: true }]} /> : <p className="text-sm text-mute">{t('אין נתונים עדיין.', 'No data yet.')}</p>}
           <p className="text-[11px] text-mute mt-2">{t('הגרף מציג נתונים זה לצד זה בלבד. הוא לא מוכיח קשר סיבתי ואינו אבחנה רפואית.', 'Side-by-side view only — not causation and not a medical diagnosis.')}</p>
         </Card>

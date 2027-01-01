@@ -19,7 +19,7 @@ export default function TimersPage() {
   return (
     <div>
       <PageHeader title={t('טיימרים', 'Timers')} />
-      <div className="px-4 space-y-4">
+      <div className="px-4 space-y-4 desk-2">
         <Card title={t('טיימר מנוחה', 'Rest timer')}>
           {useTimer('rest') ? (<><CountdownRing id="rest" size={200} /><div className="mt-3"><CountdownControls id="rest" /></div></>)
             : <p className="text-sm text-mute">{t('מתחיל אוטומטית כשמסמנים סט כבוצע באימון חי.', 'Starts automatically when you complete a set in Live Workout.')}</p>}

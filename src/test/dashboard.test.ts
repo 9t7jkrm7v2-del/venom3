@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { db } from '../db/db'
 import { installRoleGuards, setRoleFromServer } from '../db/role'
 import { installSyncHooks, setTracking, pushOutbox, pullReplies, outboxSize } from '../cloud/sync'
-import { summarize } from '../cloud/CoachPage'
+import { summarize } from '../cloud/coachData'
 import { todayKey, addDays } from '../lib/dates'
 
 function fake(rows: Record<string, unknown>[] = []) {

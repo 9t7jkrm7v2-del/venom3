@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useT } from '../lib/i18n'
@@ -9,6 +9,9 @@ import { useNow } from '../lib/timers'
 import { Icon } from './Icons'
 import { Avatar } from './Avatar'
 import { Sheet, cx } from './ui'
+import { useDesktop } from '../lib/useDesktop'
+import { useTools } from '../features/more/tools'
+import { useCoachData, refreshUnread } from '../cloud/coachData'
 import logo from '../assets/logo.svg'
 
 export const DOCK = [
@@ -35,12 +38,14 @@ export function TopBar() {
   const rid = (id: string) => `${id}:${todayKey()}`
   const markRead = (ids: string[]) => { const n = { ...read }; ids.forEach((id) => { n[rid(id)] = 1 }); for (const k of Object.keys(n)) if (!k.endsWith(todayKey())) delete n[k]; setRead(n); localStorage.setItem(READ_KEY, JSON.stringify(n)) }
   const unread = alerts.filter((a) => !read[rid(a.id)])
-  if (loc.pathname.startsWith('/train/live') || loc.pathname === '/') return null
+  const wide = useDesktop()
+  if (loc.pathname.startsWith('/train/live') || (loc.pathname === '/' && !wide)) return null
   return (
     <>
       <header className="no-print sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-void/70 backdrop-blur-xl">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
-          <button onClick={() => nav('/')} className="flex items-center gap-2 min-w-0" aria-label={t('בית', 'Home')}>
+        <div className="max-w-3xl lg:max-w-[2100px] mx-auto px-4 lg:px-8 h-14 flex items-center gap-3">
+          <span className="hidden lg:block text-sm text-silver">{formatKey(todayKey(), lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+          <button onClick={() => nav('/')} className="lg:hidden flex items-center gap-2 min-w-0" aria-label={t('בית', 'Home')}>
             <img src={logo} alt="" className="size-8 rounded-lg" />
             <span className="leading-tight text-start">
               <span className="display text-sm block ltr text-start">VENOM <span className="text-neon">3.0</span></span>
@@ -79,7 +84,7 @@ export function Dock() {
   const loc = useLocation()
   if (loc.pathname.startsWith('/train/live')) return null
   return (
-    <nav className="no-print fixed bottom-0 inset-x-0 z-40 bg-void/85 backdrop-blur-xl border-t border-line pb-[env(safe-area-inset-bottom)]">
+    <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 bg-void/85 backdrop-blur-xl border-t border-line pb-[env(safe-area-inset-bottom)]">
       <div className="max-w-3xl mx-auto grid grid-cols-5">
         {DOCK.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10px] font-semibold transition', isActive ? 'text-neon' : 'text-mute')}>
@@ -91,5 +96,53 @@ export function Dock() {
         ))}
       </div>
     </nav>
+  )
+}
+
+/** Side menu on a computer, instead of the phone's bottom bar. A coach's own work comes first. */
+export function SideNav() {
+  return useDesktop() ? <SideNavInner /> : null
+}
+function SideNavInner() {
+  const { t, lang } = useT()
+  const s = useSettings()
+  const nav = useNavigate()
+  const coach = s.cloud?.role === 'coach'
+  const { rows } = useCoachData(false, coach)
+  useEffect(() => {
+    if (!coach) return
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') void refreshUnread().catch(() => {}) }, 60000)
+    return () => clearInterval(iv)
+  }, [coach])
+  const waiting = (rows ?? []).filter((x) => x.status !== 'ended').reduce((a, x) => a + (x.pending?.length ?? 0), 0)
+  const unread = (rows ?? []).reduce((a, x) => a + (x.unread ?? 0), 0)
+  type Item = { to: string; icon: string; label: string; n?: number; end?: boolean }
+  const tools = useTools().filter((x) => x.to !== '/coach').map((x): Item => ({ to: x.to, icon: x.icon, label: x.title, n: x.to === '/messages' ? s.unreadMsgs : undefined }))
+  const groups: { title: string; items: Item[] }[] = [
+    ...(coach ? [{ title: t('אימון מתאמנים', 'Coaching'), items: [
+      { to: '/coach', icon: 'user', label: t('לוח המאמן', 'Coach board'), end: true },
+      { to: '/coach/checkins', icon: 'clipboard', label: t('צ׳ק אינים', 'Check-ins'), n: waiting },
+      { to: '/coach/messages', icon: 'chat', label: t('הודעות', 'Messages'), n: unread },
+    ] }] : []),
+    { title: coach ? t('האזור שלי', 'My area') : t('ראשי', 'Main'), items: DOCK.map((x) => ({ to: x.to, icon: x.icon, label: x[lang], end: x.to === '/' })) },
+    { title: t('כלים', 'Tools'), items: tools.map((x) => (coach && x.to === '/more/checkin' ? { ...x, label: t('הצ׳ק אין שלי', 'My check-in') } : x)) },
+  ]
+  return (
+    <aside className="no-print fixed inset-y-0 start-0 w-62 z-40 flex flex-col bg-void/85 backdrop-blur-xl border-e border-line">
+      <button onClick={() => nav('/')} className="flex items-center gap-3 px-5 h-16 shrink-0" aria-label={t('בית', 'Home')}>
+        <img src={logo} alt="" className="size-9 rounded-lg animate-pulse-glow" /><span className="display text-lg ltr">VENOM <span className="text-neon">3.0</span></span>
+      </button>
+      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label={t('תפריט ראשי', 'Main menu')}>
+        {groups.map((g) => (
+          <div key={g.title} className="mt-3 first:mt-1">
+            <div className="px-3 mb-1 text-[11px] font-bold tracking-[.14em] text-mute">{g.title}</div>
+            {g.items.map((x) => (
+              <NavLink key={x.to} to={x.to} end={x.end} className={({ isActive }) => cx('side-link flex items-center gap-3 px-3 py-[.45rem] rounded-xl text-sm font-semibold transition', isActive ? 'bg-venom/25 text-white glow [&>svg]:text-neon' : 'text-silver hover:bg-white/5 hover:text-white')}>
+                <Icon name={x.icon} className="size-5 shrink-0 text-mute" /><span className="flex-1 truncate">{x.label}</span>
+                {!!x.n && <span className="min-w-5 h-5 px-1.5 rounded-full bg-neon text-white text-[11px] font-bold grid place-items-center num">{x.n}</span>}
+              </NavLink>))}
+          </div>))}
+      </nav>
+    </aside>
   )
 }

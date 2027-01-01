@@ -39,7 +39,7 @@ export function MeasureTab() {
   const chart = list.map((m) => ({ date: m.date, v: chartKey === 'bf' ? bfOf(m) : m.circ[chartKey] }))
   const last = list.at(-1), prev = list.at(-2)
   return (<>
-    <Button className="w-full" onClick={() => setEdit({ id: uid(), date: todayKey(), circ: {}, skinfolds: {}, bfMethod: 'jp7' })}>+ {t('מדידה חדשה', 'New measurement')}</Button>
+    <Button className="w-full desk-full lg:w-auto lg:justify-self-start" onClick={() => setEdit({ id: uid(), date: todayKey(), circ: {}, skinfolds: {}, bfMethod: 'jp7' })}>+ {t('מדידה חדשה', 'New measurement')}</Button>
     {!list.length && <Empty>{t('אין מדידות עדיין.', 'No measurements yet.')}</Empty>}
     {last && (
       <Card title={`${t('מדידה אחרונה', 'Latest')} · ${last.date}`} action={<button className="text-neon text-sm" onClick={() => setEdit(structuredClone(last))}>✎</button>}>

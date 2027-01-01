@@ -66,7 +66,7 @@ export default function ImportPage() {
   return (
     <div>
       <PageHeader title={t('ייבוא מהמאמן', 'Import from coach')} sub="PDF · Excel · CSV · TXT" />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 lg:max-w-4xl">
         <div className="flex gap-2">
           <Chip active={kind === 'program'} onClick={() => { setKind('program'); setMenu(null) }}>{t('תוכנית אימונים', 'Training program')}</Chip>
           <Chip active={kind === 'menu'} onClick={() => { setKind('menu'); setProg(null) }}>{t('תפריט', 'Menu')}</Chip>

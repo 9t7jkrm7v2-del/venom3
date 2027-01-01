@@ -149,3 +149,18 @@ select.field { appearance: none; }
   top: min(0px, calc(50% - 22px)); bottom: min(0px, calc(50% - 22px));
   left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px));
 }
+
+/* ── Computer (1024px and wider) ─────────────────────
+   Phones never match this query, so nothing here can change how they look. */
+@media (min-width: 1024px) {
+  .pb-safe { padding-bottom: 2.5rem; }
+  /* cards side by side instead of one long column */
+  .desk-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+  .desk-2 > * { margin-block: 0; }
+  .desk-full { grid-column: 1 / -1; }
+  .side-link::after { display: none; }
+  .gate-title, .gate-echo { font-size: 6.5rem; }
+  .gate-ver { font-size: 5.5rem; }
+  .gate-orb { top: -22rem; }
+  .gate-hero { margin-top: 1.25rem; display: flex; align-items: flex-end; gap: 1.5rem; }
+}

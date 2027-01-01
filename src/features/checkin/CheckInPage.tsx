@@ -85,14 +85,14 @@ export default function CheckInPage() {
             <Chip active={format === 'he'} onClick={() => saveSettings({ checkinFormat: 'he' })}>{t('עברית · ק״ג', 'Hebrew · kg')}</Chip>
             <Chip active={format === 'en'} onClick={() => saveSettings({ checkinFormat: 'en' })}>English · lbs</Chip></div>}
         </>) : (
-          <div className="print-area space-y-3">
+          <div className="print-area space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-4 lg:space-y-0 lg:items-start print:block">
             <Card>
               <div className="flex justify-between items-center no-print">
                 <span className="text-xs text-mute">{ci.kind === 'daily' ? t('יומי', 'Daily') : t('שבועי', 'Weekly')} · {status(ci)}{ci.status === 'draft' && ` · ${t('נשמר אוטומטית', 'autosaved')}`}</span>
                 <Button size="sm" variant="ghost" onClick={refill}>↻ {t('משוך נתונים', 'Re-pull data')}</Button>
               </div>
               <h2 className="display text-xl mt-1 hidden print:block">{ci.kind === 'daily' ? 'Daily' : 'Weekly'} Check-in — {ci.fields.checkInDate}</h2>
-              <div className="space-y-3 mt-2" dir={fmtOf(ci) === 'he' ? 'rtl' : 'ltr'}>
+              <div className="space-y-3 mt-2 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 print:block" dir={fmtOf(ci) === 'he' ? 'rtl' : 'ltr'}>
                 {checkInLabels(ci.kind, fmtOf(ci)).map(([k, label]) => {
                   const req = REQUIRED.includes(k), bad = tried && missing.includes(k)
                   return (
@@ -105,6 +105,7 @@ export default function CheckInPage() {
                 <Field label={<span className="text-silver font-semibold">{fmtOf(ci) === 'he' ? 'סיכום' : 'Summary'}</span>}><TextArea dir="auto" value={ci.fields.extraSummary} onChange={(v) => save({ ...ci, fields: { ...ci.fields, extraSummary: v } })} rows={2} /></Field>
               </div>
             </Card>
+            <div className="space-y-3 lg:space-y-4">
             <Card title={t('תמונות התקדמות', 'Progress photos')}>
               <div className="grid grid-cols-3 gap-2">
                 {POSES.map(([cat, he, en]) => {
@@ -134,6 +135,7 @@ export default function CheckInPage() {
               </div>
             </div>
             <Button variant="ghost" className="w-full no-print" onClick={() => setCi(null)}>{t('סגור', 'Close')}</Button>
+            </div>
           </div>
         ))}
         {tab === 'history' && (history.length ? history.map((h) => (

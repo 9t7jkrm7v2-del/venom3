@@ -29,7 +29,7 @@ function StationGrid({ photos, onOpen, onAdd }: { photos: Photo[]; onOpen: (k: S
   const [name, setName] = useState('')
   const label = (k: Station) => s.photoStations?.[k] || t(...STATION_DEFAULT[k])
   return (<>
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 lg:gap-4">
       {STATIONS.map((k) => {
         const mine = photos.filter((p) => p.category === k)
         const last = mine[0]

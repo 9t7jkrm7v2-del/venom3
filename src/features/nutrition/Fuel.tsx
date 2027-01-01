@@ -40,10 +40,10 @@ export default function Fuel() {
       </div>}
       <div className="px-4 space-y-3">
         {tab === 'log' && <FoodLogTab />}
-        {tab === 'menus' && !trainee && <MenusTab />}
+        {tab === 'menus' && !trainee && <div className="space-y-3 desk-2"><MenusTab /></div>}
         {tab === 'foods' && <FoodsTab />}
-        {tab === 'swap' && <SwapTab />}
-        {tab === 'recipes' && <RecipesTab />}
+        {tab === 'swap' && <div className="space-y-3 desk-2"><SwapTab /></div>}
+        {tab === 'recipes' && <div className="space-y-3 desk-2"><RecipesTab /></div>}
       </div>
     </div>
   )
@@ -207,6 +207,8 @@ function FoodLogTab() {
         {weekdayOfKey(date) === 6 && <div className="text-[10px] text-mute">{t('שבת — הזנה בדיעבד', 'Shabbat — logged afterwards')}</div>}</div>
       <Button size="sm" variant="ghost" disabled={date >= todayKey()} onClick={() => setDate(addDays(date, 1))}>{lang === 'he' ? '←' : '→'}</Button>
     </div>
+    <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[auto_1fr] lg:gap-4 lg:space-y-0 lg:items-start">
+    <div className="space-y-3 lg:space-y-4 lg:col-start-2 lg:row-start-1">
     {!menu && !isNum(s.goals.kcal) ? <GoalsStart hasMenus={plans.some((p) => !p.archived)} /> : <section className="card p-4">
       <div className="flex items-center gap-4">
         <Ring value={eaten.kcal} max={target.kcal} size={96} stroke={9}>
@@ -228,9 +230,13 @@ function FoodLogTab() {
     </section>}
     {menu?.coachNotes && <Card title={t('הערות מאמן', 'Coach notes')}><p className="text-sm whitespace-pre-wrap" dir="auto">{menu.coachNotes}</p></Card>}
 
+    </div>
+    {planMeals.length + extraMealNames.length > 0 && <div className="space-y-3 lg:col-start-1 lg:row-start-1 lg:row-span-2">
     {planMeals.map((pm) => <MealBlock key={pm.id} meal={pm} name={pm.name} />)}
     {extraMealNames.map((n) => <MealBlock key={n} name={n} />)}
+    </div>}
 
+    <div className={cx('space-y-3 lg:space-y-4', planMeals.length + extraMealNames.length ? 'lg:col-start-2 lg:row-start-2' : 'lg:col-start-1 lg:row-start-1')}>
     <Card>
       <div className="flex gap-2 items-center mb-3">
         <span className="text-xs text-mute shrink-0">{t('תפריט ליום:', 'Menu for day:')}</span>
@@ -257,6 +263,8 @@ function FoodLogTab() {
           <tr key={l as string} className="border-t border-line"><td className="py-1.5">{l as string} <span className="text-[10px] text-mute">({x.n} {t('ימים מתועדים', 'logged days')})</span></td><td className="text-center">{fmt(x.kcal)}</td><td className="text-center">{fmt(x.protein)}</td><td className="text-center">{fmt(x.carbs)}</td><td className="text-center">{fmt(x.fat)}</td></tr>) })}</tbody></table>
       <p className="text-[10px] text-mute mt-2">{t('ימים בלי רישום לא נספרים כאפס.', 'Days without logs are not counted as zero.')}</p>
     </Card>
+    </div>
+    </div>
 
     <Sheet open={!!picker} onClose={() => setPicker(null)} title={picker?.mealName}>
       {picker && <FoodPicker warnDairy={warnDairy} onPick={async (items) => {
@@ -317,7 +325,7 @@ function MenusTab() {
   const [wiz, setWiz] = useState<{ name: string; meals: number; type: keyof typeof TYPES } | null>(null)
   const TYPES = { training: t('יום אימון', 'Training day'), rest: t('יום מנוחה', 'Rest day'), legs: t('יום רגליים', 'Leg day'), highcarb: t('פחמימות גבוה', 'High carb'), lowcarb: t('פחמימות נמוך', 'Low carb'), custom: t('מותאם אישית', 'Custom'), shabbat: t('שבת', 'Shabbat') }
   return (<>
-    <Button size="xl" className="w-full" onClick={() => setWiz({ name: '', meals: 5, type: 'custom' })}>+ {t('יצירת תפריט', 'Create menu')}</Button>
+    <Button size="xl" className="w-full desk-full lg:w-auto lg:justify-self-start" onClick={() => setWiz({ name: '', meals: 5, type: 'custom' })}>+ {t('יצירת תפריט', 'Create menu')}</Button>
     <Sheet open={!!wiz} onClose={() => setWiz(null)} title={t('יצירת תפריט', 'Create menu')}>
       {wiz && <div className="space-y-4">
         <Field label={t('שם התפריט', 'Menu name')}><TextInput value={wiz.name} onChange={(v) => setWiz({ ...wiz, name: v })} placeholder={t('למשל: יום אימון', 'e.g. Training day')} /></Field>

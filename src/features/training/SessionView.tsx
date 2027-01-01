@@ -23,13 +23,13 @@ export default function SessionView() {
   return (
     <div>
       <PageHeader title={s.name} sub={s.date} action={<Button size="sm" variant="ghost" onClick={() => nav('/train')}>‹</Button>} />
-      <div className="px-4 space-y-3">
-        <div className="grid grid-cols-3 gap-3">
+      <div className="px-4 space-y-3 desk-2">
+        <div className="desk-full grid grid-cols-3 gap-3">
           <Card><Stat label={t('משך', 'Duration')} value={s.endedAt ? fmtDuration(s.endedAt - s.startedAt) : '—'} /></Card>
           <Card><Stat label={t('סטים', 'Sets')} value={done.length} /></Card>
           <Card><Stat label={t('נפח', 'Volume')} value={fmt(sum(done.map(setVolume)))} unit="kg" /></Card>
         </div>
-        {done.some((x) => x.isPR) && <Card className="border-neon text-center"><div className="display text-neon">🏆 {done.filter((x) => x.isPR).length} PR</div></Card>}
+        {done.some((x) => x.isPR) && <Card className="desk-full border-neon text-center"><div className="display text-neon">🏆 {done.filter((x) => x.isPR).length} PR</div></Card>}
         {s.exercises.map((e) => {
           const es = sets.filter((x) => x.sessionExerciseId === e.id).sort((a, b) => a.setIndex - b.setIndex)
           return (
@@ -44,7 +44,7 @@ export default function SessionView() {
           )
         })}
         {s.notes && <Card title={t('הערות', 'Notes')}><p className="text-sm whitespace-pre-wrap" dir="auto">{s.notes}</p></Card>}
-        <Button variant="danger" className="w-full" onClick={async () => { if (await confirmAsk(t('למחוק את האימון הזה מההיסטוריה?', 'Delete this workout from history?'), t('מחק', 'Delete'))) { await discardWorkout(s.id); nav('/train') } }}>{t('מחק אימון', 'Delete workout')}</Button>
+        <Button variant="danger" className="w-full desk-full lg:w-auto lg:justify-self-start" onClick={async () => { if (await confirmAsk(t('למחוק את האימון הזה מההיסטוריה?', 'Delete this workout from history?'), t('מחק', 'Delete'))) { await discardWorkout(s.id); nav('/train') } }}>{t('מחק אימון', 'Delete workout')}</Button>
       </div>
     </div>
   )

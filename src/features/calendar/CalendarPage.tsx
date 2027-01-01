@@ -68,22 +68,22 @@ export default function CalendarPage() {
         </div>
         {view === 'month' ? (
           <div className="grid grid-cols-7 gap-1">
-            {wd.map((n) => <div key={n} className="text-[10px] text-mute text-center">{n.slice(0, lang === 'he' ? 1 : 3)}</div>)}
+            {wd.map((n) => <div key={n} className="text-[10px] text-mute text-center"><span className="lg:hidden">{n.slice(0, lang === 'he' ? 1 : 3)}</span><span className="hidden lg:inline text-xs">{n}</span></div>)}
             {rangeKeys(range.from, range.to).map((d) => (
-              <button key={d} onClick={() => { setAnchor(d); setView('day') }} className={cx('card !rounded-lg min-h-16 p-1 text-start', d.slice(0, 7) !== anchor.slice(0, 7) && 'opacity-40', d === todayKey() && 'border-neon')}>
+              <button key={d} onClick={() => { setAnchor(d); setView('day') }} className={cx('card !rounded-lg min-h-16 lg:min-h-[7.5rem] lg:p-2 lg:flex lg:flex-col p-1 text-start', d.slice(0, 7) !== anchor.slice(0, 7) && 'opacity-40', d === todayKey() && 'border-neon')}>
                 <div className="text-[11px] num font-bold">{+d.slice(8)}</div>
-                {items.filter((i) => i.date === d).slice(0, 3).map((i) => <div key={i.key} className="text-[9px] truncate">{ICON[i.type]}</div>)}
+                {items.filter((i) => i.date === d).slice(0, 3).map((i) => <div key={i.key} className="text-[9px] lg:text-xs truncate w-full">{ICON[i.type]}<span className="hidden lg:inline"> {i.title}</span></div>)}
               </button>
             ))}
           </div>
-        ) : rangeKeys(range.from, range.to).map((d) => (
+        ) : <div className={cx('space-y-3 lg:space-y-0 lg:grid lg:gap-3', view === 'week' && 'lg:grid-cols-4 2xl:grid-cols-7')}>{rangeKeys(range.from, range.to).map((d) => (
           <Card key={d} className={cx('!p-3', d === todayKey() && 'border-neon')}>
             <div className="flex justify-between items-center mb-1.5"><span className="font-bold text-sm">{formatKey(d, lang, { weekday: 'long', day: 'numeric', month: 'short' })}</span>
               <button className="text-neon text-sm" onClick={() => setEdit({ id: uid(), date: d, type: 'task', title: '' })}>+</button></div>
             {items.filter((i) => i.date === d).map((i) => <ItemRow key={i.key} i={i} />)}
             {!items.some((i) => i.date === d) && <div className="text-xs text-mute">—</div>}
           </Card>
-        ))}
+        ))}</div>}
         <p className="text-[11px] text-mute">{t('אימונים, תפריטים, אירובי, צ׳ק אין, מדידות ותמונות מוצגים אוטומטית מהנתונים. אירועים שהוספת ידנית ניתנים לעריכה, הזזה ושכפול.', 'Training, menus, cardio, check-ins, measurements and photos appear automatically. Your own events can be edited, moved and duplicated.')}</p>
       </div>
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={t('אירוע', 'Event')}>

@@ -24,7 +24,7 @@ export default function BackupPage() {
   return (
     <div>
       <PageHeader title={t('גיבוי וייצוא', 'Backup & export')} />
-      <div className="px-4 space-y-3">
+      <div className="px-4 space-y-3 desk-2">
         <Card title={t('גיבוי מלא (JSON)', 'Full backup (JSON)')}>
           <p className="text-sm text-silver mb-2">{t('קובץ אחד עם כל הנתונים. שמור אותו ב-iCloud Drive / Files. מומלץ פעם בשבוע.', 'One file with everything. Save it to iCloud Drive / Files. Weekly is recommended.')}</p>
           <Toggle checked={photos} onChange={setPhotos} label={t('כולל תמונות (קובץ גדול יותר)', 'Include photos (bigger file)')} />
